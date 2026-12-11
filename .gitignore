@@ -1,0 +1,20 @@
+# Hackathon brief and local agent state: never published
+*.rtfd/
+.remember/
+.scratch/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+
+# QNX software must not be redistributed
+*.kev
+*.img
+*.ifs
+*.qcow2
+
+.DS_Store
