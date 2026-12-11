@@ -1,0 +1,121 @@
+"""The result of analysing one Trace: the Map and its Findings.
+
+This model is the only thing the Report and the terminal summary read.
+Everything in it is immutable.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+
+
+class FindingKind(Enum):
+    INVERSION = "inversion"
+    BLOCKED_CYCLE = "blocked-cycle"
+
+
+@dataclass(frozen=True)
+class ThreadRef:
+    """Identifies one thread on the Target."""
+
+    pid: int
+    tid: int
+
+
+EdgeKey = tuple[ThreadRef, int]
+"""A Client thread and the pid of the Server process it sent to."""
+
+
+@dataclass(frozen=True)
+class Thread:
+    tid: int
+    name: str
+    priority: int | None = None
+
+
+@dataclass(frozen=True)
+class Process:
+    pid: int
+    name: str
+    threads: tuple[Thread, ...] = ()
+
+
+@dataclass(frozen=True)
+class Edge:
+    """A Client thread sent at least one message to a Server process."""
+
+    client: ThreadRef
+    server_pid: int
+    message_count: int
+
+    @property
+    def key(self) -> EdgeKey:
+        return (self.client, self.server_pid)
+
+
+@dataclass(frozen=True)
+class Finding:
+    kind: FindingKind
+    summary: str
+    threads: tuple[ThreadRef, ...]
+    edges: tuple[EdgeKey, ...] = ()
+    """The Edges this Finding runs along, for highlighting on the Map."""
+
+
+@dataclass(frozen=True)
+class Analysis:
+    trace_name: str
+    processes: tuple[Process, ...]
+    edges: tuple[Edge, ...]
+    findings: tuple[Finding, ...] = ()
+    duration_seconds: float | None = None
+    is_complete: bool = True
+
+    def __post_init__(self) -> None:
+        known = self._known_threads()
+        pids = {process.pid for process in self.processes}
+        if len(pids) != len(self.processes):
+            raise ValueError("two processes share the same pid")
+        for edge in self.edges:
+            _check_edge(edge, pids, known)
+        edge_keys = {edge.key for edge in self.edges}
+        for finding in self.findings:
+            for ref in finding.threads:
+                if ref not in known:
+                    raise ValueError(f"finding refers to unknown thread {ref}")
+            for key in finding.edges:
+                if key not in edge_keys:
+                    raise ValueError(f"finding refers to unknown edge {key}")
+
+    def _known_threads(self) -> frozenset[ThreadRef]:
+        return frozenset(
+            ThreadRef(process.pid, thread.tid)
+            for process in self.processes
+            for thread in process.threads
+        )
+
+    def process(self, pid: int) -> Process:
+        for process in self.processes:
+            if process.pid == pid:
+                return process
+        raise KeyError(pid)
+
+    def thread(self, ref: ThreadRef) -> Thread:
+        for thread in self.process(ref.pid).threads:
+            if thread.tid == ref.tid:
+                return thread
+        raise KeyError(ref)
+
+    @property
+    def message_count(self) -> int:
+        return sum(edge.message_count for edge in self.edges)
+
+
+def _check_edge(edge: Edge, pids: set[int], known: frozenset[ThreadRef]) -> None:
+    if edge.client not in known:
+        raise ValueError(f"edge refers to unknown client thread {edge.client}")
+    if edge.server_pid not in pids:
+        raise ValueError(f"edge refers to unknown server process {edge.server_pid}")
+    if edge.message_count < 1:
+        raise ValueError("an edge needs at least one message")

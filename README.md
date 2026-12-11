@@ -19,6 +19,12 @@ ipcmap --version
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
+To see the Report built from a hand-written sample (not a real trace):
+
+```bash
+PYTHONPATH=src python3 tests/render_sample.py out
+```
+
 ## Licence
 
 Apache-2.0. This repository contains no QNX software. QNX SDP 8.0 is available free for non-commercial use through QNX Everywhere.
