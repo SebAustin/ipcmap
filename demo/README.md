@@ -1,6 +1,6 @@
 # Demo Workload
 
-A small robot arm controller for QNX 8.0 that deliberately produces an Inversion and a Blocked Cycle, so `ipcmap` has something to find.
+A small robot arm controller for QNX 8.0. I wrote it to cause an Inversion and a Blocked Cycle on purpose, so `ipcmap` has something to find.
 
 Built with `qcc` 12.2.0 and run on QNX 8.0.0 in an ARM QEMU Target. See [docs/target-setup.md](../docs/target-setup.md) for how.
 
