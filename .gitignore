@@ -32,3 +32,6 @@ target-vm/
 /*.report.html
 /trace-*.txt
 /*.txt
+
+# Rendered demo video
+/video/

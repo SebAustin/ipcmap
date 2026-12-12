@@ -153,6 +153,8 @@ The Demo Workload measures itself on the target and prints the result. `ipcmap` 
 
 With inheritance on, the target printed 0 missed deadlines and `ipcmap` reports no findings. These checks are part of the test suite.
 
+The two counts in the middle rows usually match but are not guaranteed to. A deadline can also be missed for another reason, such as queueing behind another client's message, and an inverted stretch shorter than 0.5 ms is ignored. In one of seven captures of this workload the target counted 35 missed deadlines and `ipcmap` found 32 inversions.
+
 ## Limits
 
 - **Timings come from an emulated target.** QEMU ran in pure emulation here, so durations are not what real hardware would give. Who waited on whom, and in what order, is unaffected. Nothing here measures QNX itself.
