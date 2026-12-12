@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Collection, Iterable
 
 from ipcmap.activity import Activity, Exchange, read_activity
@@ -99,24 +99,10 @@ def _processes(activity: Activity, pids: set[int], shown: set[ThreadRef]) -> tup
             pid,
             activity.process_name(pid),
             tuple(
-                Thread(ref.tid, activity.thread_names.get(ref, ""), _priority(activity, ref))
+                Thread(ref.tid, activity.thread_names.get(ref, ""), activity.usual_priority(ref))
                 for ref in sorted(shown, key=lambda r: r.tid)
                 if ref.pid == pid
             ),
         )
         for pid in sorted(pids)
     )
-
-
-def _priority(activity: Activity, ref: ThreadRef) -> int | None:
-    """The priority the thread held for most of the Trace."""
-    history = activity.states.get(ref, ())
-    spent: Counter[int] = Counter()
-    for change, following in zip(history, [*history[1:], None], strict=True):
-        if change.priority is None:
-            continue
-        until = following.time if following is not None else activity.end
-        spent[change.priority] += until - change.time
-    if not spent:
-        return None
-    return max(spent, key=lambda priority: (spent[priority], priority))

@@ -8,7 +8,8 @@ history of states and priorities.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Collection
+from collections import Counter
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from ipcmap.events import (
@@ -66,10 +67,24 @@ class Exchange:
 
 
 @dataclass(frozen=True)
-class StateChange:
+class _StateChange:
     time: int
     state: str
     priority: int | None
+
+
+@dataclass(frozen=True)
+class StateSpan:
+    """A thread stayed in one state, at one priority, from `start` to `end`.
+
+    Times are in clock cycles. `state` is one of the model's STATE_ names.
+    """
+
+    start: int
+    end: int
+    state: str
+    priority: int | None
+    """None only for a thread that ended."""
 
 
 @dataclass(frozen=True)
@@ -80,12 +95,28 @@ class Activity:
     cycles_per_second: int
     is_complete: bool
     exchanges: tuple[Exchange, ...]
-    states: dict[ThreadRef, tuple[StateChange, ...]]
+    history: dict[ThreadRef, tuple[StateSpan, ...]]
+    """Every thread's states in order. Each lasts until the next one starts,
+    and the last one until the end of the Trace."""
     process_names: dict[int, str]
     thread_names: dict[ThreadRef, str]
     receivers: frozenset[ThreadRef]
     inheritance_off: frozenset[int]
     """Processes seen creating a channel with Inheritance off."""
+
+    def spans(self, thread: ThreadRef) -> tuple[StateSpan, ...]:
+        """The states `thread` was in, in order. Empty for a thread never seen."""
+        return self.history.get(thread, ())
+
+    def usual_priority(self, thread: ThreadRef) -> int | None:
+        """The priority `thread` held for most of the Trace."""
+        spent: Counter[int] = Counter()
+        for span in self.spans(thread):
+            if span.priority is not None:
+                spent[span.priority] += span.end - span.start
+        if not spent:
+            return None
+        return max(spent, key=lambda priority: (spent[priority], priority))
 
     def microseconds(self, cycles: int) -> int:
         """A span of clock cycles as microseconds."""
@@ -123,11 +154,19 @@ def read_activity(trace: Trace) -> Activity:
         cycles_per_second=trace.cycles_per_second,
         is_complete=trace.is_complete,
         exchanges=tuple(sorted(reader.all_exchanges(), key=lambda x: x.sent)),
-        states={ref: tuple(changes) for ref, changes in reader.states.items()},
+        history={ref: _spans(changes, trace.end) for ref, changes in reader.states.items()},
         process_names=reader.process_names(),
         thread_names=reader.thread_names,
         receivers=frozenset(reader.receivers),
         inheritance_off=frozenset(reader.inheritance_off),
+    )
+
+
+def _spans(changes: Sequence[_StateChange], trace_end: int) -> tuple[StateSpan, ...]:
+    ends = [*(change.time for change in changes[1:]), trace_end]
+    return tuple(
+        StateSpan(change.time, end, change.state, change.priority)
+        for change, end in zip(changes, ends, strict=True)
     )
 
 
@@ -140,7 +179,7 @@ class _Send:
 
 class _Reader:
     def __init__(self) -> None:
-        self.states: dict[ThreadRef, list[StateChange]] = {}
+        self.states: dict[ThreadRef, list[_StateChange]] = {}
         self.thread_names: dict[ThreadRef, str] = {}
         self.receivers: set[ThreadRef] = set()
         self.inheritance_off: set[int] = set()
@@ -193,7 +232,7 @@ class _Reader:
 
     def _note_thread(self, event: ThreadState) -> None:
         ref = event.thread
-        self._record(ref, StateChange(event.time, event.state, event.priority))
+        self._record(ref, _StateChange(event.time, event.state, event.priority))
         if event.state == STATE_ENDED:
             self._end_client(ref, event.time)
         elif event.state == STATE_RUNNING:
@@ -203,7 +242,7 @@ class _Reader:
             # a send is recognised by its Client blocking right after it.
             self._claim(event.cpu, ref, event.priority)
 
-    def _record(self, ref: ThreadRef, change: StateChange) -> None:
+    def _record(self, ref: ThreadRef, change: _StateChange) -> None:
         history = self.states.setdefault(ref, [])
         if history and history[-1].state == STATE_ENDED and change.state == STATE_ENDED:
             return

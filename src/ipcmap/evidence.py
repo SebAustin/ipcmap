@@ -31,17 +31,14 @@ def build_timeline(
 
 
 def _segments(activity: Activity, thread: ThreadRef, start: int, end: int) -> tuple[Segment, ...]:
-    history = activity.states.get(thread, ())
     segments: list[Segment] = []
-    for change, following in zip(history, [*history[1:], None], strict=True):
-        until = following.time if following is not None else activity.end
-        if until <= start or change.time >= end:
+    for span in activity.spans(thread):
+        if span.end <= start or span.start >= end:
             continue
-        state = change.state
-        begin_us = activity.since_start(max(change.time, start))
-        end_us = activity.since_start(min(until, end))
-        if segments and segments[-1].state == state:
-            segments[-1] = Segment(segments[-1].start_us, end_us, state)
+        begin_us = activity.since_start(max(span.start, start))
+        end_us = activity.since_start(min(span.end, end))
+        if segments and segments[-1].state == span.state:
+            segments[-1] = Segment(segments[-1].start_us, end_us, span.state)
         elif end_us > begin_us:
-            segments.append(Segment(begin_us, end_us, state))
+            segments.append(Segment(begin_us, end_us, span.state))
     return tuple(segments)

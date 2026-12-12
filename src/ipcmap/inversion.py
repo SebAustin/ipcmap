@@ -100,11 +100,10 @@ class _Occurrence:
 def _all_runs(activity: Activity) -> list[_Run]:
     """Every stretch of every thread running, in order of start."""
     runs = []
-    for thread, history in activity.states.items():
-        for change, following in zip(history, [*history[1:], None], strict=True):
-            if change.state == STATE_RUNNING and change.priority is not None:
-                end = following.time if following is not None else activity.end
-                runs.append(_Run(change.time, end, thread, change.priority))
+    for thread, spans in activity.history.items():
+        for span in spans:
+            if span.state == STATE_RUNNING and span.priority is not None:
+                runs.append(_Run(span.start, span.end, thread, span.priority))
     runs.sort(key=lambda run: run.start)
     return runs
 
@@ -125,12 +124,10 @@ def _inverted(
     spans: list[Span] = []
     by_culprit: Counter[tuple[ThreadRef, int]] = Counter()
     low = high
-    history = activity.states.get(server_thread, ())
-    for change, following in zip(history, [*history[1:], None], strict=True):
-        until = following.time if following is not None else activity.end
-        if change.state != STATE_READY or change.priority is None or change.priority >= high:
+    for waiting in activity.spans(server_thread):
+        if waiting.state != STATE_READY or waiting.priority is None or waiting.priority >= high:
             continue
-        ready = (max(change.time, exchange.sent), min(until, closed))
+        ready = (max(waiting.start, exchange.sent), min(waiting.end, closed))
         if ready[0] >= ready[1]:
             continue
         first = bisect.bisect_left(starts, ready[0] - longest_run)
@@ -139,13 +136,13 @@ def _inverted(
                 break
             if run.thread in (exchange.client, server_thread):
                 continue
-            if not change.priority < run.priority < high:
+            if not waiting.priority < run.priority < high:
                 continue
             overlap = (max(run.start, ready[0]), min(run.end, ready[1]))
             if overlap[0] < overlap[1]:
                 spans.append(overlap)
                 by_culprit[(run.thread, run.priority)] += overlap[1] - overlap[0]
-                low = min(low, change.priority)
+                low = min(low, waiting.priority)
 
     if not spans:
         return None
