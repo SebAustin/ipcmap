@@ -1,8 +1,15 @@
 """Tests for the ipcmap command line, run the way a user runs it."""
 
+import gzip
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parent.parent / "src"
+INVERSION = Path(__file__).resolve().parent / "traces" / "demo-inversion.txt.gz"
 
 EXIT_UNREADABLE = 2
 
@@ -39,18 +46,83 @@ class UsageTest(unittest.TestCase):
         self.assertIn("capture", result.stdout)
 
 
-class NotImplementedYetTest(unittest.TestCase):
-    def test_analyze_says_it_is_not_implemented_and_exits_non_zero(self):
-        result = run_ipcmap("analyze", "trace.txt")
-
-        self.assertEqual(result.returncode, EXIT_UNREADABLE)
-        self.assertIn("analyze is not implemented yet", result.stderr)
-
+class CaptureNotImplementedYetTest(unittest.TestCase):
     def test_capture_says_it_is_not_implemented_and_exits_non_zero(self):
         result = run_ipcmap("capture")
 
         self.assertEqual(result.returncode, EXIT_UNREADABLE)
         self.assertIn("capture is not implemented yet", result.stderr)
+
+
+class AnalyzeTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.report = Path(self.folder.name) / "report.html"
+
+    def analyze(self, trace, *extra):
+        return run_ipcmap("analyze", str(trace), "-o", str(self.report), *extra)
+
+    def test_writes_a_report_and_exits_zero_when_there_are_no_findings(self):
+        result = self.analyze(INVERSION)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("control_loop", self.report.read_text(encoding="utf-8"))
+
+    def test_prints_a_summary_with_the_busiest_edges(self):
+        result = self.analyze(INVERSION)
+
+        self.assertIn("demo-inversion", result.stdout)
+        self.assertRegex(result.stdout, r"control_loop / T2 sampler -> logger +70")
+        self.assertIn("Findings: none", result.stdout)
+        self.assertIn(str(self.report), result.stdout)
+
+    def test_only_limits_the_map_to_the_named_programs(self):
+        result = self.analyze(INVERSION, "--only", "control_loop,logger,planner")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("3 processes", result.stdout)
+
+    def test_a_missing_trace_exits_two_with_a_message(self):
+        result = self.analyze(Path(self.folder.name) / "missing.txt")
+
+        self.assertEqual(result.returncode, EXIT_UNREADABLE)
+        self.assertIn("cannot read", result.stderr)
+        self.assertFalse(self.report.exists())
+
+    def test_a_file_that_is_not_a_trace_exits_two_with_a_message(self):
+        prose = Path(self.folder.name) / "notes.txt"
+        prose.write_text("these are not the events you are looking for\n")
+
+        result = self.analyze(prose)
+
+        self.assertEqual(result.returncode, EXIT_UNREADABLE)
+        self.assertIn("not traceprinter output", result.stderr)
+
+    def test_an_incomplete_trace_is_analysed_and_flagged(self):
+        with gzip.open(INVERSION, "rt") as handle:
+            text = handle.read()
+        cut = Path(self.folder.name) / "cut.txt"
+        cut.write_text(text[: len(text) // 2])
+
+        result = self.analyze(cut)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("incomplete", result.stdout)
+        self.assertIn("incomplete", self.report.read_text(encoding="utf-8").lower())
+
+    def test_the_report_is_named_after_the_trace_by_default(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "ipcmap", "analyze", str(INVERSION)],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=self.folder.name,
+            env={**os.environ, "PYTHONPATH": str(SRC)},
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((Path(self.folder.name) / "demo-inversion.report.html").exists())
 
 
 if __name__ == "__main__":

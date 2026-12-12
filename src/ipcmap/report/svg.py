@@ -19,6 +19,7 @@ from ipcmap.report.describe import (
     kind_words,
     thread_kinds,
     thread_label,
+    thread_title,
 )
 
 MIN_EDGE_WIDTH = 1.5
@@ -101,7 +102,7 @@ def _thread(analysis: Analysis, process: Process, box: NodeBox, index: int) -> s
     thread = process.threads[index]
     center = box.thread_center_y(thread.tid)
     kinds = thread_kinds(analysis, ThreadRef(process.pid, thread.tid))
-    name = escape(_shorten(f"T{thread.tid} {thread.name}", MAX_THREAD_NAME))
+    name = escape(_shorten(thread_title(thread), MAX_THREAD_NAME))
     priority = "" if thread.priority is None else f"prio {thread.priority}"
     rule = ""
     if index > 0:

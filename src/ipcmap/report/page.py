@@ -55,13 +55,19 @@ def _masthead(analysis: Analysis) -> str:
     )
     duration = ""
     if analysis.duration_seconds is not None:
-        duration = f" · {analysis.duration_seconds:g} s recorded"
+        duration = f" · {analysis.duration_seconds:.1f} s recorded"
     notice = ""
     if not analysis.is_complete:
         notice = (
             '<p class="notice" role="status"><strong>This Trace is incomplete.</strong> '
             "It was cut short or events were dropped during Capture, so the Map and "
             "the Findings may be missing activity.</p>"
+        )
+    if analysis.only:
+        notice += (
+            '<p class="notice">This Map shows only the Edges between: '
+            f"{escape(', '.join(analysis.only))}. Other processes in the Trace "
+            "are left out.</p>"
         )
     return (
         '<header><div class="masthead"><div>'

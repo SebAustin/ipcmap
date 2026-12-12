@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ipcmap.model import Analysis, Edge, FindingKind, ThreadRef
+from ipcmap.model import Analysis, Edge, FindingKind, Thread, ThreadRef
 
 KIND_LABELS = {
     FindingKind.INVERSION: "Inversion",
@@ -17,7 +17,12 @@ def thread_label(analysis: Analysis, ref: ThreadRef) -> str:
     details = f"pid {ref.pid}"
     if thread.priority is not None:
         details += f", priority {thread.priority}"
-    return f"{process.name} / T{thread.tid} {thread.name} ({details})"
+    return f"{process.name} / {thread_title(thread)} ({details})"
+
+
+def thread_title(thread: Thread) -> str:
+    """For example: T2 sampler, or just T2 for a thread with no name."""
+    return f"T{thread.tid} {thread.name}".rstrip()
 
 
 def thread_kinds(analysis: Analysis, ref: ThreadRef) -> tuple[FindingKind, ...]:

@@ -71,6 +71,8 @@ class Analysis:
     findings: tuple[Finding, ...] = ()
     duration_seconds: float | None = None
     is_complete: bool = True
+    only: tuple[str, ...] = ()
+    """If not empty, the Map was limited to Edges between these programs."""
 
     def __post_init__(self) -> None:
         known = self._known_threads()

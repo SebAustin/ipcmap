@@ -83,3 +83,13 @@ class FindingHighlightTest(unittest.TestCase):
                 ("blocked-cycle", "edge-4"),
             ],
         )
+
+
+class FilteredMapTest(unittest.TestCase):
+    def test_says_when_the_map_was_limited_to_some_programs(self):
+        analysis = Analysis("t", (), (), only=("logger", "planner"))
+
+        self.assertIn("only the Edges between: logger, planner", render_report(analysis))
+
+    def test_says_nothing_about_a_filter_when_there_is_none(self):
+        self.assertNotIn("only the Edges between", render_report(Analysis("t", (), ())))

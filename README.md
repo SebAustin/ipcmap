@@ -2,7 +2,7 @@
 
 A host tool for QNX 8.0 that turns a kernel trace into a map of message passing between processes, showing where threads were blocked and why.
 
-**Status:** early development. The commands exist but do not do anything yet.
+**Status:** in development. `ipcmap analyze` builds the Map from a real Trace. Blocked Time, Findings and `ipcmap capture` are not done yet.
 
 ## Install
 
@@ -13,17 +13,32 @@ pip install git+https://github.com/SebAustin/ipcmap.git
 ipcmap --version
 ```
 
+## Use
+
+Record a Trace on a QNX 8.0 target and convert it to text there:
+
+```sh
+tracelogger -w -s 4 -f /dev/shmem/t.kev
+traceprinter -f /dev/shmem/t.kev > /dev/shmem/t.txt
+```
+
+Copy the text to your machine and analyse it:
+
+```bash
+ipcmap analyze t.txt
+ipcmap analyze t.txt --only control_loop,logger,planner
+```
+
+This prints a summary and writes `t.report.html`, a single file you can open in any browser. `--only` limits the Map to the Edges between the programs you name. The exit status is 0 with no Findings, 1 with Findings, and 2 if the Trace cannot be read.
+
+Three real Traces are in `tests/traces/` to try it on. They were recorded from the [Demo Workload](demo/README.md) on a QNX 8.0 target built as described in [docs/target-setup.md](docs/target-setup.md).
+
 ## Develop
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
-To see the Report built from a hand-written sample (not a real trace):
-
-```bash
-PYTHONPATH=src python3 tests/render_sample.py out
-```
 
 ## Licence
 
