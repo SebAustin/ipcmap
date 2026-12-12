@@ -21,6 +21,11 @@ CYCLE = TRACES / "demo-cycle.txt.gz"
 INVERSION_CYCLES = 70
 INHERIT_CYCLES = 134
 CYCLE_CYCLES = 178
+# "N missed the 5000 us deadline, worst W us", from the same output.
+DEADLINE_US = 5000
+INVERSION_MISSES = 34
+INVERSION_WORST_US = 33774
+INHERIT_WORST_US = 2408
 # run_demo.sh closes the ring on the tenth gripper request.
 GRIP_REQUESTS = 10
 

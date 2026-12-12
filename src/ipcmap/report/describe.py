@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from ipcmap.model import Analysis, Edge, FindingKind, Thread, ThreadRef
+from ipcmap.model import Analysis, Edge, FindingKind, Thread, ThreadRef, WaitStats
+from ipcmap.units import format_duration
 
 KIND_LABELS = {
     FindingKind.INVERSION: "Inversion",
@@ -43,3 +44,17 @@ def kind_classes(kinds: tuple[FindingKind, ...]) -> str:
 
 def kind_words(kinds: tuple[FindingKind, ...]) -> str:
     return ", ".join(KIND_LABELS[kind] for kind in kinds)
+
+
+NO_VALUE = "–"
+
+
+def wait_words(stats: WaitStats) -> str:
+    """For example: 968.4 ms total, 30.6 ms worst."""
+    if stats.count == 0:
+        return NO_VALUE
+    return f"{format_duration(stats.total_us)} total, {format_duration(stats.worst_us)} worst"
+
+
+def duration_or_dash(stats: WaitStats, microseconds: int) -> str:
+    return format_duration(microseconds) if stats.count else NO_VALUE

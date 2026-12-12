@@ -93,3 +93,33 @@ class FilteredMapTest(unittest.TestCase):
 
     def test_says_nothing_about_a_filter_when_there_is_none(self):
         self.assertNotIn("only the Edges between", render_report(Analysis("t", (), ())))
+
+
+class RealFindingReportTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import fixtures
+
+        cls.inversion = render_report(
+            fixtures.analysis(fixtures.INVERSION, fixtures.DEMO_PROCESSES)
+        )
+        cls.cycle = render_report(fixtures.analysis(fixtures.CYCLE, fixtures.DEMO_PROCESSES))
+
+    def test_an_inversion_is_shown_with_its_facts_and_evidence(self):
+        self.assertIn("34 of 70 messages", self.inversion)
+        self.assertIn("_NTO_CHF_FIXED_PRIORITY", self.inversion)
+        self.assertEqual(self.inversion.count('<svg class="timeline inversion"'), 1)
+        self.assertEqual(self.inversion.count('class="row-label"'), 3)
+
+    def test_a_blocked_cycle_is_shown_with_its_ring_and_evidence(self):
+        self.assertIn("Stuck behind it", self.cycle)
+        self.assertEqual(self.cycle.count('<svg class="timeline blocked-cycle"'), 1)
+        self.assertEqual(len(re.findall(r'<g class="edge blocked-cycle"', self.cycle)), 2)
+
+    def test_edges_carry_their_blocked_time(self):
+        self.assertIn('data-blocked="1.14 s total, 33.7 ms worst"', self.inversion)
+        self.assertIn("Timings are those of the Target", self.inversion)
+
+    def test_real_reports_make_no_network_requests(self):
+        for report in (self.inversion, self.cycle):
+            self.assertIsNone(re.search(r"https?://", report))

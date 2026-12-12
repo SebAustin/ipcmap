@@ -2,7 +2,7 @@
 
 A host tool for QNX 8.0 that turns a kernel trace into a map of message passing between processes, showing where threads were blocked and why.
 
-**Status:** in development. `ipcmap analyze` builds the Map from a real Trace. Blocked Time, Findings and `ipcmap capture` are not done yet.
+**Status:** in development. `ipcmap analyze` builds the Map, measures Blocked Time, and reports Inversions and Blocked Cycles from a real Trace. `ipcmap capture` is not done yet.
 
 ## Install
 

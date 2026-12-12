@@ -40,12 +40,14 @@ class InversionTraceTest(unittest.TestCase):
         # Inheritance is off in this Trace, so the logger never leaves its own.
         self.assertEqual(priorities[("logger", "receive")], 8)
 
-    def test_every_process_on_the_map_takes_part_in_an_edge(self):
-        in_edges = {e.client.pid for e in self.result.edges} | {
-            e.server_pid for e in self.result.edges
-        }
+    def test_every_process_on_the_map_takes_part_in_an_edge_or_a_finding(self):
+        involved = (
+            {e.client.pid for e in self.result.edges}
+            | {e.server_pid for e in self.result.edges}
+            | {t.pid for f in self.result.findings for t in f.threads}
+        )
 
-        self.assertEqual({p.pid for p in self.result.processes}, in_edges)
+        self.assertEqual({p.pid for p in self.result.processes}, involved)
 
     def test_duration_is_what_tracelogger_was_asked_for(self):
         self.assertAlmostEqual(self.result.duration_seconds, 4.0, delta=0.5)

@@ -9,7 +9,11 @@ import unittest
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent / "src"
-INVERSION = Path(__file__).resolve().parent / "traces" / "demo-inversion.txt.gz"
+TRACES = Path(__file__).resolve().parent / "traces"
+INVERSION = TRACES / "demo-inversion.txt.gz"
+INHERIT = TRACES / "demo-inherit.txt.gz"
+CYCLE = TRACES / "demo-cycle.txt.gz"
+EXIT_FINDINGS = 1
 
 EXIT_UNREADABLE = 2
 
@@ -64,21 +68,34 @@ class AnalyzeTest(unittest.TestCase):
         return run_ipcmap("analyze", str(trace), "-o", str(self.report), *extra)
 
     def test_writes_a_report_and_exits_zero_when_there_are_no_findings(self):
-        result = self.analyze(INVERSION)
+        result = self.analyze(INHERIT)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("control_loop", self.report.read_text(encoding="utf-8"))
 
     def test_prints_a_summary_with_the_busiest_edges(self):
-        result = self.analyze(INVERSION)
+        result = self.analyze(INHERIT)
 
-        self.assertIn("demo-inversion", result.stdout)
-        self.assertRegex(result.stdout, r"control_loop / T2 sampler -> logger +70")
+        self.assertIn("demo-inherit", result.stdout)
+        self.assertRegex(result.stdout, r"control_loop / T2 sampler -> logger +134")
         self.assertIn("Findings: none", result.stdout)
         self.assertIn(str(self.report), result.stdout)
 
+    def test_an_inversion_exits_one_and_is_named_in_the_summary(self):
+        result = self.analyze(INVERSION)
+
+        self.assertEqual(result.returncode, EXIT_FINDINGS, result.stderr)
+        self.assertIn("[Inversion] control_loop / T2 sampler", result.stdout)
+        self.assertIn("Inversion", self.report.read_text(encoding="utf-8"))
+
+    def test_a_blocked_cycle_exits_one_and_is_named_in_the_summary(self):
+        result = self.analyze(CYCLE)
+
+        self.assertEqual(result.returncode, EXIT_FINDINGS, result.stderr)
+        self.assertIn("[Blocked Cycle]", result.stdout)
+
     def test_only_limits_the_map_to_the_named_programs(self):
-        result = self.analyze(INVERSION, "--only", "control_loop,logger,planner")
+        result = self.analyze(INHERIT, "--only", "control_loop,logger,planner")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("3 processes", result.stdout)
@@ -100,10 +117,10 @@ class AnalyzeTest(unittest.TestCase):
         self.assertIn("not traceprinter output", result.stderr)
 
     def test_an_incomplete_trace_is_analysed_and_flagged(self):
-        with gzip.open(INVERSION, "rt") as handle:
+        with gzip.open(INHERIT, "rt") as handle:
             text = handle.read()
         cut = Path(self.folder.name) / "cut.txt"
-        cut.write_text(text[: len(text) // 2])
+        cut.write_text(text[: len(text) // 4])
 
         result = self.analyze(cut)
 
@@ -113,7 +130,7 @@ class AnalyzeTest(unittest.TestCase):
 
     def test_the_report_is_named_after_the_trace_by_default(self):
         result = subprocess.run(
-            [sys.executable, "-m", "ipcmap", "analyze", str(INVERSION)],
+            [sys.executable, "-m", "ipcmap", "analyze", str(INHERIT)],
             capture_output=True,
             text=True,
             check=False,
@@ -122,7 +139,7 @@ class AnalyzeTest(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((Path(self.folder.name) / "demo-inversion.report.html").exists())
+        self.assertTrue((Path(self.folder.name) / "demo-inherit.report.html").exists())
 
 
 if __name__ == "__main__":

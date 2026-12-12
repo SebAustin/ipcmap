@@ -11,12 +11,15 @@ from ipcmap.model import Analysis, Finding
 from ipcmap.report.assets import SCRIPT, STYLE
 from ipcmap.report.describe import (
     KIND_LABELS,
+    NO_VALUE,
+    duration_or_dash,
     edge_kinds,
     kind_classes,
     kind_words,
     thread_label,
 )
 from ipcmap.report.svg import render_map_svg
+from ipcmap.report.timeline import render_timeline
 
 
 def render_report(analysis: Analysis) -> str:
@@ -93,11 +96,16 @@ def _finding(analysis: Analysis, finding: Finding) -> str:
     threads = "".join(
         f"<li>{escape(thread_label(analysis, ref))}</li>" for ref in finding.threads
     )
+    facts = "".join(
+        f"<dt>{escape(name)}</dt><dd>{escape(value)}</dd>" for name, value in finding.facts
+    )
+    facts = f'<dl class="finding-facts">{facts}</dl>' if facts else ""
     return (
         f'<li class="finding {finding.kind.value}">'
         f'<div class="finding-kind">{KIND_LABELS[finding.kind]}</div>'
-        f"<div><p>{escape(finding.summary)}</p>"
-        f'<ul class="finding-threads">{threads}</ul></div></li>'
+        f'<div class="finding-body"><p class="finding-summary">{escape(finding.summary)}</p>'
+        f'{facts}<ul class="finding-threads">{threads}</ul>'
+        f"{render_timeline(analysis, finding)}</div></li>"
     )
 
 
@@ -111,7 +119,8 @@ def _map(analysis: Analysis) -> str:
         '<div class="map-layout"><div>'
         f'<div class="map-frame" tabindex="0" role="region" aria-label="Map, scrollable">{svg}</div>'
         '<ul class="legend">'
-        '<li><span class="swatch"></span>Edge, thicker with more messages</li>'
+        '<li><span class="swatch"></span>Edge, labelled with its message count, '
+        "thicker with more Blocked Time</li>"
         '<li><span class="swatch inversion"></span>Inversion</li>'
         '<li><span class="swatch blocked-cycle"></span>Blocked Cycle</li></ul></div>'
         '<aside class="inspector" data-empty="true" aria-live="polite">'
@@ -120,14 +129,22 @@ def _map(analysis: Analysis) -> str:
         '<dl><dt>Client</dt><dd id="inspect-client"></dd>'
         '<dt>Server</dt><dd id="inspect-server"></dd>'
         '<dt>Messages</dt><dd id="inspect-messages"></dd>'
+        '<dt>Blocked</dt><dd id="inspect-blocked"></dd>'
+        '<dt>Send wait</dt><dd id="inspect-send-wait"></dd>'
+        '<dt>Reply wait</dt><dd id="inspect-reply-wait"></dd>'
+        '<dt>No reply</dt><dd id="inspect-unanswered"></dd>'
         '<dt>Finding</dt><dd id="inspect-finding"></dd></dl>'
         "</aside></div></section>"
     )
 
 
 def _edge_table(analysis: Analysis) -> str:
+    indexed = sorted(
+        enumerate(analysis.edges),
+        key=lambda item: (-item[1].blocked.total_us, -item[1].message_count),
+    )
     rows = []
-    for index, edge in enumerate(analysis.edges):
+    for index, edge in indexed:
         kinds = edge_kinds(analysis, edge)
         server = analysis.process(edge.server_pid)
         rows.append(
@@ -135,15 +152,30 @@ def _edge_table(analysis: Analysis) -> str:
             f"<td>{escape(thread_label(analysis, edge.client))}</td>"
             f"<td>{escape(server.name)} (pid {server.pid})</td>"
             f'<td class="number">{edge.message_count}</td>'
-            f'<td class="row-kind {kind_classes(kinds)}">{escape(kind_words(kinds)) or "–"}</td>'
+            f'<td class="number">{duration_or_dash(edge.blocked, edge.blocked.total_us)}</td>'
+            f'<td class="number">{duration_or_dash(edge.blocked, edge.blocked.worst_us)}</td>'
+            f'<td class="number">{duration_or_dash(edge.send_wait, edge.send_wait.worst_us)}</td>'
+            f'<td class="number">{duration_or_dash(edge.reply_wait, edge.reply_wait.worst_us)}</td>'
+            f'<td class="number">{edge.unanswered or NO_VALUE}</td>'
+            f'<td class="row-kind {kind_classes(kinds)}">{escape(kind_words(kinds)) or NO_VALUE}</td>'
             "</tr>"
         )
-    body = "".join(rows) or '<tr><td colspan="4">No messages were sent in this Trace.</td></tr>'
+    body = "".join(rows) or '<tr><td colspan="9">No messages were sent in this Trace.</td></tr>'
     return (
         '<section aria-labelledby="edges-heading"><h2 id="edges-heading">Edges</h2>'
+        '<p class="section-note">Blocked Time is how long the Client waited for answered '
+        "messages. Send wait runs from the send to the Server receiving it; reply wait "
+        "from there to the reply. Timings are those of the Target the Trace was "
+        "captured on.</p>"
         '<div class="table-frame"><table><thead><tr>'
         '<th scope="col">Client</th><th scope="col">Server</th>'
-        '<th scope="col" class="number">Messages</th><th scope="col">Finding</th>'
+        '<th scope="col" class="number">Messages</th>'
+        '<th scope="col" class="number">Blocked, total</th>'
+        '<th scope="col" class="number">Blocked, worst</th>'
+        '<th scope="col" class="number">Send wait, worst</th>'
+        '<th scope="col" class="number">Reply wait, worst</th>'
+        '<th scope="col" class="number">No reply</th>'
+        '<th scope="col">Finding</th>'
         f"</tr></thead><tbody>{body}</tbody></table></div></section>"
     )
 

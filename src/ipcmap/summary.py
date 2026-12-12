@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ipcmap.model import Analysis
 from ipcmap.report.describe import KIND_LABELS, thread_title
+from ipcmap.units import format_duration
 
 BUSIEST_EDGES_SHOWN = 10
 
@@ -47,10 +48,9 @@ def _findings(analysis: Analysis) -> str:
     if not analysis.findings:
         return "  Findings: none"
     lines = [f"  Findings: {len(analysis.findings)}"]
-    lines.extend(
-        f"    [{KIND_LABELS[finding.kind]}] {finding.summary}"
-        for finding in analysis.findings
-    )
+    for finding in analysis.findings:
+        lines.append(f"    [{KIND_LABELS[finding.kind]}] {finding.summary}")
+        lines.extend(f"        {name}: {value}" for name, value in finding.facts)
     return "\n".join(lines)
 
 
@@ -64,10 +64,17 @@ def _busiest_edges(analysis: Analysis) -> list[str]:
             f"{thread_title(analysis.thread(edge.client))} -> "
             f"{analysis.process(edge.server_pid).name}",
             edge.message_count,
+            format_duration(edge.blocked.worst_us) if edge.blocked.count else "-",
         )
         for edge in busiest[:BUSIEST_EDGES_SHOWN]
     ]
-    width = max(len(label) for label, _ in rows)
-    lines = ["", f"  Busiest edges (of {len(analysis.edges)})"]
-    lines.extend(f"    {label:<{width}}  {count:>7}" for label, count in rows)
+    width = max(len(label) for label, _, _ in rows)
+    lines = [
+        "",
+        f"  Busiest edges (of {len(analysis.edges)})",
+        f"    {'':<{width}}  {'msgs':>7}  {'worst wait':>10}",
+    ]
+    lines.extend(
+        f"    {label:<{width}}  {count:>7}  {worst:>10}" for label, count, worst in rows
+    )
     return lines

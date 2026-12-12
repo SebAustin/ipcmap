@@ -106,7 +106,50 @@ section { margin-top: var(--space-5); }
 }
 .finding.inversion .finding-kind { color: var(--inversion); }
 .finding.blocked-cycle .finding-kind { color: var(--cycle); }
-.finding p { margin: 0 0 var(--space-2); }
+.finding-body { min-width: 0; }
+.finding-summary { margin: 0 0 var(--space-3); font-size: 17px; line-height: 1.4; }
+.finding-facts {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-3);
+}
+.finding-facts dt {
+  font: 11px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); padding-top: 4px;
+}
+.finding-facts dd { margin: 0; }
+
+/* Evidence timeline */
+.evidence { margin: var(--space-3) 0 0; }
+.evidence figcaption { font-size: 13px; color: var(--muted); margin-bottom: var(--space-2); }
+.evidence-frame { overflow-x: auto; border: 1px solid var(--rule); background: var(--paper); padding: var(--space-2) var(--space-3); }
+.timeline { display: block; font-family: var(--font-mono); width: 100%; height: auto; min-width: 640px; }
+.row-label { font-size: 12px; fill: var(--ink); }
+.row-priority { fill: var(--muted); }
+.row-base { stroke: var(--rule); }
+.tick { stroke: var(--grid); }
+.tick-label { font-size: 10px; fill: var(--muted); text-anchor: middle; }
+.seg.running { fill: var(--ink); }
+.seg.ready { fill: #9aa0ad; }
+.seg.reply { fill: var(--panel); stroke: var(--ink); stroke-width: 1; }
+.seg.send { fill: var(--panel); stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 2; }
+.seg.receive { fill: var(--rule); }
+.seg.other { fill: #b9bcc4; }
+.timeline.inversion .highlight { fill: var(--inversion-wash); stroke: var(--inversion); stroke-width: 0.5; }
+.timeline.blocked-cycle .highlight { fill: var(--cycle-wash); stroke: var(--cycle); stroke-width: 0.5; }
+.evidence-legend {
+  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0; padding: 0; list-style: none;
+  font: 11px var(--font-mono); color: var(--muted);
+}
+.evidence-legend li { display: flex; align-items: center; gap: var(--space-2); }
+.key { width: 18px; height: 10px; display: inline-block; }
+.key.running { background: var(--ink); }
+.key.ready { background: #9aa0ad; }
+.key.reply { background: var(--panel); border: 1px solid var(--ink); }
+.key.send { background: var(--panel); border: 1px dashed var(--ink); }
+.key.receive { background: var(--rule); height: 3px; }
+.key.other { background: #b9bcc4; height: 3px; }
+.section-note { margin: 0 0 var(--space-3); color: var(--muted); max-width: 78ch; font-size: 14px; }
 .finding-threads {
   display: flex; flex-wrap: wrap; gap: var(--space-2);
   margin: 0; padding: 0; list-style: none;
@@ -214,7 +257,7 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   color: #b9bcc4; margin-bottom: var(--space-2);
 }
 .inspector dl {
-  display: grid; grid-template-columns: 76px minmax(0, 1fr);
+  display: grid; grid-template-columns: 84px minmax(0, 1fr);
   gap: var(--space-1) var(--space-2); margin: 0;
 }
 .inspector dt { font: 11px var(--font-mono); color: #b9bcc4; padding-top: 3px; }
@@ -270,6 +313,10 @@ SCRIPT = """
     client: document.getElementById('inspect-client'),
     server: document.getElementById('inspect-server'),
     messages: document.getElementById('inspect-messages'),
+    blocked: document.getElementById('inspect-blocked'),
+    sendWait: document.getElementById('inspect-send-wait'),
+    replyWait: document.getElementById('inspect-reply-wait'),
+    unanswered: document.getElementById('inspect-unanswered'),
     finding: document.getElementById('inspect-finding')
   };
   var edges = Array.prototype.slice.call(svg.querySelectorAll('.edge'));
@@ -311,6 +358,10 @@ SCRIPT = """
     fields.client.textContent = edge.dataset.client;
     fields.server.textContent = edge.dataset.server + ' (pid ' + edge.dataset.serverPid + ')';
     fields.messages.textContent = edge.dataset.messages;
+    fields.blocked.textContent = edge.dataset.blocked;
+    fields.sendWait.textContent = edge.dataset.sendWait;
+    fields.replyWait.textContent = edge.dataset.replyWait;
+    fields.unanswered.textContent = edge.dataset.unanswered === '0' ? 'none' : edge.dataset.unanswered;
     fields.finding.textContent = edge.dataset.finding || 'none';
   }
 

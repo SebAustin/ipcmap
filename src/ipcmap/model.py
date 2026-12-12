@@ -42,16 +42,72 @@ class Process:
 
 
 @dataclass(frozen=True)
+class WaitStats:
+    """How long a Client waited, over the messages on one Edge."""
+
+    count: int = 0
+    total_us: int = 0
+    worst_us: int = 0
+
+
+@dataclass(frozen=True)
 class Edge:
     """A Client thread sent at least one message to a Server process."""
 
     client: ThreadRef
     server_pid: int
     message_count: int
+    send_wait: WaitStats = WaitStats()
+    """From the Client sending to the Server receiving."""
+    reply_wait: WaitStats = WaitStats()
+    """From the Server receiving to its reply."""
+    blocked: WaitStats = WaitStats()
+    """Blocked Time: the whole wait of each answered message."""
+    unanswered: int = 0
+    """Messages that never got a reply within the Trace."""
 
     @property
     def key(self) -> EdgeKey:
         return (self.client, self.server_pid)
+
+
+@dataclass(frozen=True)
+class Segment:
+    """A stretch of time a thread spent in one state."""
+
+    start_us: int
+    end_us: int
+    state: str
+    """One of the STATE_ names below."""
+
+
+STATE_RUNNING = "running"
+STATE_READY = "ready"
+STATE_SEND_BLOCKED = "send"
+STATE_REPLY_BLOCKED = "reply"
+STATE_RECEIVE_BLOCKED = "receive"
+STATE_OTHER = "other"
+STATE_ENDED = "ended"
+
+
+@dataclass(frozen=True)
+class TimelineRow:
+    thread: ThreadRef
+    segments: tuple[Segment, ...]
+
+
+@dataclass(frozen=True)
+class Timeline:
+    """What the threads in a Finding were doing, as evidence for it.
+
+    Times are microseconds from the start of the Trace.
+    """
+
+    start_us: int
+    end_us: int
+    rows: tuple[TimelineRow, ...]
+    highlights: tuple[tuple[int, int], ...] = ()
+    """The stretches of time the Finding is about."""
 
 
 @dataclass(frozen=True)
@@ -61,6 +117,9 @@ class Finding:
     threads: tuple[ThreadRef, ...]
     edges: tuple[EdgeKey, ...] = ()
     """The Edges this Finding runs along, for highlighting on the Map."""
+    facts: tuple[tuple[str, str], ...] = ()
+    """Named details, in the order to show them."""
+    evidence: Timeline | None = None
 
 
 @dataclass(frozen=True)

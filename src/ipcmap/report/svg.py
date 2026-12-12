@@ -12,7 +12,7 @@ from ipcmap.layout import (
     MapLayout,
     NodeBox,
 )
-from ipcmap.model import Analysis, FindingKind, Process, ThreadRef
+from ipcmap.model import Analysis, Edge, FindingKind, Process, ThreadRef
 from ipcmap.report.describe import (
     edge_kinds,
     kind_classes,
@@ -20,6 +20,7 @@ from ipcmap.report.describe import (
     thread_kinds,
     thread_label,
     thread_title,
+    wait_words,
 )
 
 MIN_EDGE_WIDTH = 1.5
@@ -34,7 +35,7 @@ COUNT_LIFT = 6.0
 
 
 def render_map_svg(analysis: Analysis, layout: MapLayout) -> str:
-    busiest = max((e.message_count for e in analysis.edges), default=1)
+    busiest = max((_weight(e) for e in analysis.edges), default=1)
     edges = "".join(
         _edge(analysis, route, index, busiest)
         for index, route in enumerate(layout.routes)
@@ -122,10 +123,15 @@ def _thread(analysis: Analysis, process: Process, box: NodeBox, index: int) -> s
     )
 
 
-def _edge_width(count: int, busiest: int) -> float:
-    if busiest <= 1:
+def _weight(edge: Edge) -> int:
+    """What an Edge's thickness shows: its Blocked Time, in microseconds."""
+    return edge.blocked.total_us
+
+
+def _edge_width(weight: int, busiest: int) -> float:
+    if busiest <= 1 or weight <= 1:
         return MIN_EDGE_WIDTH
-    return MIN_EDGE_WIDTH + EXTRA_EDGE_WIDTH * math.log(count) / math.log(busiest)
+    return MIN_EDGE_WIDTH + EXTRA_EDGE_WIDTH * math.log(weight) / math.log(busiest)
 
 
 def _edge(analysis: Analysis, route: EdgeRoute, index: int, busiest: int) -> str:
@@ -135,10 +141,14 @@ def _edge(analysis: Analysis, route: EdgeRoute, index: int, busiest: int) -> str
     client = thread_label(analysis, edge.client)
     plural = "s" * (edge.message_count != 1)
     label = f"{client} sends to {server.name}: {edge.message_count} message{plural}"
+    if edge.blocked.count:
+        label += f", blocked {wait_words(edge.blocked)}"
+    if edge.unanswered:
+        label += f", {edge.unanswered} never answered"
     if kinds:
         label += f". Part of a finding: {kind_words(kinds)}"
     arrow = _arrow_id(kinds[0].value if kinds else "")
-    width = _edge_width(edge.message_count, busiest)
+    width = _edge_width(_weight(edge), busiest)
 
     def variant(css: str, path: str, at: tuple[float, float]) -> str:
         return (
@@ -155,7 +165,11 @@ def _edge(analysis: Analysis, route: EdgeRoute, index: int, busiest: int) -> str
         f'aria-label="{escape(label)}" data-client-open="true" '
         f'data-client-pid="{edge.client.pid}" data-client="{escape(client)}" '
         f'data-server="{escape(server.name)}" data-server-pid="{server.pid}" '
-        f'data-messages="{edge.message_count}" data-finding="{escape(kind_words(kinds))}">'
+        f'data-messages="{edge.message_count}" data-finding="{escape(kind_words(kinds))}" '
+        f'data-blocked="{escape(wait_words(edge.blocked))}" '
+        f'data-send-wait="{escape(wait_words(edge.send_wait))}" '
+        f'data-reply-wait="{escape(wait_words(edge.reply_wait))}" '
+        f'data-unanswered="{edge.unanswered}">'
         f'{variant("when-expanded", route.expanded_path, route.expanded_label)}'
         f'{variant("when-collapsed", route.collapsed_path, route.collapsed_label)}'
         f"</g>"
