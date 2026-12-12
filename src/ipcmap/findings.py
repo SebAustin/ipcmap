@@ -11,8 +11,6 @@ from ipcmap.inversion import Inversion, find_inversions
 from ipcmap.model import Finding, FindingKind, ThreadRef
 from ipcmap.units import format_duration
 
-UNKNOWN_PROCESS = "unknown"
-
 # How much of the Trace to show around a Finding, as a share of its length.
 _INVERSION_MARGIN = 0.15
 _MIN_MARGIN_US = 200
@@ -22,12 +20,16 @@ _MIN_RING_SPAN_US = 2_000
 
 
 def build_findings(
-    activity: Activity, exchanges: Sequence[Exchange], only: Collection[str]
+    activity: Activity,
+    exchanges: Sequence[Exchange],
+    culprit_pids: Collection[int] | None = None,
 ) -> tuple[Finding, ...]:
-    allowed = None
-    if only:
-        allowed = {pid for pid, name in activity.process_names.items() if name in only}
-    inversions = find_inversions(activity, exchanges, culprit_pids=allowed)
+    """Findings among `exchanges`.
+
+    With `culprit_pids`, only threads of those processes can be blamed for
+    an Inversion.
+    """
+    inversions = find_inversions(activity, exchanges, culprit_pids=culprit_pids)
     rings = find_rings(activity, exchanges)
     per_edge = _messages_per_edge(exchanges)
     return tuple(
@@ -44,34 +46,20 @@ def _messages_per_edge(exchanges: Sequence[Exchange]) -> dict[tuple[ThreadRef, i
     return counts
 
 
-def _process(activity: Activity, pid: int) -> str:
-    return activity.process_names.get(pid, UNKNOWN_PROCESS)
-
-
-def _label(activity: Activity, thread: ThreadRef) -> str:
-    """For example: control_loop / T2 sampler."""
-    name = activity.thread_names.get(thread, "")
-    return f"{_process(activity, thread.pid)} / T{thread.tid} {name}".rstrip()
-
-
-def _cycles(activity: Activity, microseconds: int) -> int:
-    return microseconds * activity.cycles_per_second // 1_000_000
-
-
 def _inversion_finding(
     activity: Activity,
     inversion: Inversion,
     per_edge: dict[tuple[ThreadRef, int], int],
 ) -> Finding:
-    client = _label(activity, inversion.client)
-    server = _label(activity, inversion.server_thread)
-    culprit = _label(activity, inversion.culprit)
+    client = activity.thread_label(inversion.client)
+    server = activity.thread_label(inversion.server_thread)
+    culprit = activity.thread_label(inversion.culprit)
     edge = (inversion.client, inversion.server_thread.pid)
     worst = inversion.worst
     closed = worst.closed_at(activity.end)
     margin = max(
         int((closed - worst.sent) * _INVERSION_MARGIN),
-        _cycles(activity, _MIN_MARGIN_US),
+        activity.cycles(_MIN_MARGIN_US),
     )
     return Finding(
         kind=FindingKind.INVERSION,
@@ -102,7 +90,7 @@ def _inversion_finding(
 
 
 def _inversion_cause(activity: Activity, inversion: Inversion) -> str:
-    server = _process(activity, inversion.server_thread.pid)
+    server = activity.process_name(inversion.server_thread.pid)
     stayed = (
         f"its thread stayed at priority {inversion.server_priority} while serving a "
         f"priority {inversion.client_priority} Client"
@@ -120,7 +108,7 @@ def _inversion_cause(activity: Activity, inversion: Inversion) -> str:
 
 def _ring_finding(activity: Activity, ring: Ring) -> Finding:
     clients = [member.client for member in ring.members]
-    labels = [_label(activity, client) for client in clients]
+    labels = [activity.thread_label(client) for client in clients]
     if len(labels) == 1:
         summary = f"{labels[0]} is waiting on its own process, which only it can serve."
     elif len(labels) == 2:
@@ -130,14 +118,16 @@ def _ring_finding(activity: Activity, ring: Ring) -> Finding:
 
     formed_us = activity.since_start(ring.formed)
     first_sent = min(member.sent for member in ring.members)
-    span = max(ring.formed - first_sent, _cycles(activity, _MIN_RING_SPAN_US))
+    span = max(ring.formed - first_sent, activity.cycles(_MIN_RING_SPAN_US))
     facts = [
         ("Formed", f"{format_duration(formed_us)} into the Trace"),
         ("Lasted", _ring_lasted(activity, ring)),
         *((f"Wait {i + 1}", _wait(activity, m)) for i, m in enumerate(ring.members)),
     ]
     if ring.followers:
-        facts.append(("Stuck behind it", ", ".join(_label(activity, f) for f in ring.followers)))
+        facts.append(
+            ("Stuck behind it", ", ".join(activity.thread_label(f) for f in ring.followers))
+        )
     shown = (*clients, *ring.followers)
     return Finding(
         kind=FindingKind.BLOCKED_CYCLE,
@@ -164,8 +154,8 @@ def _ring_lasted(activity: Activity, ring: Ring) -> str:
 
 
 def _wait(activity: Activity, exchange: Exchange) -> str:
-    client = _label(activity, exchange.client)
-    server = _process(activity, exchange.server_pid)
+    client = activity.thread_label(exchange.client)
+    server = activity.process_name(exchange.server_pid)
     if exchange.received is None:
         return f"{client} sent to {server}, which never received the message"
     return f"{client} sent to {server}, which received the message and never replied"

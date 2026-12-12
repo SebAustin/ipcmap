@@ -8,9 +8,10 @@ history of states and priorities.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Collection
 from dataclasses import dataclass
 
-from ipcmap.model import ThreadRef
+from ipcmap.model import ThreadRef, thread_title
 from ipcmap.trace import Event, Trace
 
 RUNNING = "THRUNNING"
@@ -26,6 +27,7 @@ _CHANNEL_CREATE = "CHANNEL_CREATE"
 # _NTO_CHF_FIXED_PRIORITY: the channel flag that turns Inheritance off.
 _FIXED_PRIORITY_FLAG = 0x0001
 _MICROSECONDS = 1_000_000
+UNKNOWN_PROCESS = "unknown"
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,22 @@ class Activity:
     def microseconds(self, cycles: int) -> int:
         """A span of clock cycles as microseconds."""
         return round(cycles * _MICROSECONDS / self.cycles_per_second)
+
+    def cycles(self, microseconds: int) -> int:
+        """A span of microseconds as clock cycles."""
+        return microseconds * self.cycles_per_second // _MICROSECONDS
+
+    def process_name(self, pid: int) -> str:
+        return self.process_names.get(pid, UNKNOWN_PROCESS)
+
+    def thread_label(self, thread: ThreadRef) -> str:
+        """For example: control_loop / T2 sampler."""
+        title = thread_title(thread.tid, self.thread_names.get(thread, ""))
+        return f"{self.process_name(thread.pid)} / {title}"
+
+    def pids_named(self, names: Collection[str]) -> frozenset[int]:
+        """The processes running one of the programs in `names`."""
+        return frozenset(pid for pid, name in self.process_names.items() if name in names)
 
     def since_start(self, time: int) -> int:
         """A timestamp as microseconds from the start of the Trace."""

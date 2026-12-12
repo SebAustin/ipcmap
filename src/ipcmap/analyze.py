@@ -18,8 +18,6 @@ from ipcmap.model import (
 )
 from ipcmap.trace import Trace
 
-UNKNOWN_PROCESS = "unknown"
-
 
 def analyze(trace: Trace, only: Collection[str] = ()) -> Analysis:
     """Build the Map from a Trace.
@@ -28,8 +26,8 @@ def analyze(trace: Trace, only: Collection[str] = ()) -> Analysis:
     both programs named in it.
     """
     activity = read_activity(trace)
-    names = activity.process_names
-    wanted = [x for x in activity.exchanges if _is_wanted(x, names, only)]
+    allowed = activity.pids_named(only) if only else None
+    wanted = [x for x in activity.exchanges if _is_wanted(x, allowed)]
     by_edge: dict[EdgeKey, list[Exchange]] = defaultdict(list)
     for exchange in wanted:
         by_edge[(exchange.client, exchange.server_pid)].append(exchange)
@@ -38,7 +36,7 @@ def analyze(trace: Trace, only: Collection[str] = ()) -> Analysis:
         _edge(activity, key, by_edge[key])
         for key in sorted(by_edge, key=lambda k: (k[0].pid, k[0].tid, k[1]))
     )
-    findings = build_findings(activity, wanted, only)
+    findings = build_findings(activity, wanted, culprit_pids=allowed)
     in_findings = {thread for finding in findings for thread in finding.threads}
     pids = (
         {e.client.pid for e in edges}
@@ -60,10 +58,10 @@ def analyze(trace: Trace, only: Collection[str] = ()) -> Analysis:
     )
 
 
-def _is_wanted(exchange: Exchange, names: dict[int, str], only: Collection[str]) -> bool:
-    if not only:
+def _is_wanted(exchange: Exchange, allowed: Collection[int] | None) -> bool:
+    if allowed is None:
         return True
-    return names.get(exchange.client.pid) in only and names.get(exchange.server_pid) in only
+    return exchange.client.pid in allowed and exchange.server_pid in allowed
 
 
 def _edge(activity: Activity, key: EdgeKey, exchanges: list[Exchange]) -> Edge:
@@ -99,7 +97,7 @@ def _processes(activity: Activity, pids: set[int], shown: set[ThreadRef]) -> tup
     return tuple(
         Process(
             pid,
-            activity.process_names.get(pid, UNKNOWN_PROCESS),
+            activity.process_name(pid),
             tuple(
                 Thread(ref.tid, activity.thread_names.get(ref, ""), _priority(activity, ref))
                 for ref in sorted(shown, key=lambda r: r.tid)

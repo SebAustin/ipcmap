@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ipcmap import model
 from ipcmap.model import Analysis, Edge, FindingKind, Thread, ThreadRef, WaitStats
 from ipcmap.units import format_duration
 
@@ -23,7 +24,7 @@ def thread_label(analysis: Analysis, ref: ThreadRef) -> str:
 
 def thread_title(thread: Thread) -> str:
     """For example: T2 sampler, or just T2 for a thread with no name."""
-    return f"T{thread.tid} {thread.name}".rstrip()
+    return model.thread_title(thread.tid, thread.name)
 
 
 def thread_kinds(analysis: Analysis, ref: ThreadRef) -> tuple[FindingKind, ...]:

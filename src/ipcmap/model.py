@@ -10,6 +10,11 @@ from dataclasses import dataclass
 from enum import Enum
 
 
+def thread_title(tid: int, name: str) -> str:
+    """For example: T2 sampler, or just T2 for a thread with no name."""
+    return f"T{tid} {name}".rstrip()
+
+
 class FindingKind(Enum):
     INVERSION = "inversion"
     BLOCKED_CYCLE = "blocked-cycle"

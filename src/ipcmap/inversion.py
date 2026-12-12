@@ -68,7 +68,7 @@ def find_inversions(
         runs = [run for run in runs if run.thread.pid in culprit_pids]
     starts = [run.start for run in runs]
     longest_run = max((run.end - run.start for run in runs), default=0)
-    minimum = MIN_INVERTED_US * activity.cycles_per_second // 1_000_000
+    minimum = activity.cycles(MIN_INVERTED_US)
 
     found: dict[tuple[ThreadRef, ThreadRef], list[_Occurrence]] = defaultdict(list)
     for exchange in exchanges:
