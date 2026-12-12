@@ -1,3 +1,11 @@
+## Where things are
+
+- Building for or running on QNX 8.0, the SDP packages needed, booting the Target: `docs/target-setup.md`.
+- Running the QNX toolchain: `tools/qnx <command>`. Booting the Target: `tools/run-target`. A command on the Target: `tools/target-ssh <command>`.
+- Before committing: `tools/check`. After changing capture, the Demo Workload or a detector: `tools/smoke-target`.
+- Vocabulary for code, the Report and docs: `GLOSSARY.md`. Decisions and their reasons: `docs/adr/`.
+- Reviewing a change: `CODING_STANDARDS.md`.
+
 ## Agent skills
 
 ### Issue tracker

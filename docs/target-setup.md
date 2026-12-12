@@ -89,6 +89,7 @@ traceprinter -f /dev/shmem/t.kev > /dev/shmem/t.txt
 ## What we learned
 
 - **`tracelogger` is in the default image; `traceprinter` is not.** It ships in the SDP for the Target and for Linux hosts, so it has to be copied to the Target or run on the host. `ipcmap capture --push-traceprinter` copies it for one capture.
+- **Do not read QNX Software Center's log** (`~/.qnx/swupdate/*.log`) to follow an install: it contains the myQNX session cookie in plain text. Watch the size of `~/qnx800` instead.
 - **Programs cannot be run from `/dev/shmem`**, so the copied `traceprinter` goes in `/tmp`.
 - **The kernel in the image is the instrumented one** (`procnto-smp-instr`), so tracing works with no rebuild.
 - **Wide mode (`-w`) is needed.** With it, every thread state event carries the thread's priority and scheduling policy.

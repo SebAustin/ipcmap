@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs a command on the QEMU Target as root, or opens a shell with no arguments.
+#
+#   tools/target-ssh uname -a
+#
+# Uses the throwaway key made for the Target; see docs/target-setup.md.
+set -eu
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+exec ssh -p "${TARGET_SSH_PORT:-2222}" -i "$REPO/target-vm/id_target" \
+    -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1 "$@"

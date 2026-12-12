@@ -162,15 +162,22 @@ The two counts in the middle rows usually match but are not guaranteed to. A dea
 - **A stretch of inversion shorter than 0.5 ms is ignored**, to keep trivial preemptions out of the report.
 - **The full map of a whole system is crowded.** Use `--only`.
 - **Analysis is after the fact.** There is no live view.
-- **Tested on one target configuration**, the one described above, with Python 3.11 and 3.14.
+- **Tested on one target configuration**, the one described above. The unit tests run on Python 3.10 to 3.14 in CI.
 
 ## Develop
+
+```bash
+tools/check          # lint, format check, type check, tests, example Reports
+tools/smoke-target   # end to end against the real QEMU Target
+```
+
+`tools/check` needs `ruff` and `mypy`. To run only the tests, with nothing installed:
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
-The tests run against the real traces. The vocabulary used in the code and the report is defined in [GLOSSARY.md](GLOSSARY.md).
+The tests run against the real traces. The vocabulary used in the code and the report is defined in [GLOSSARY.md](GLOSSARY.md), and what a reviewer looks for is in [CODING_STANDARDS.md](CODING_STANDARDS.md).
 
 ## Licence
 

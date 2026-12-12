@@ -1,0 +1,70 @@
+#!/bin/sh
+# End-to-end check against the real QEMU Target: boots it, copies the Demo
+# Workload over, then captures and analyses each mode and checks the Findings.
+#
+#   tools/smoke-target        one round of the three modes
+#   tools/smoke-target 5      five rounds, to see how much results vary
+#
+# Needs the Target image (docs/target-setup.md), the Demo Workload built with
+# `tools/qnx make -C demo ARCH=aarch64le`, and Python 3.10+.
+set -eu
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+ROUNDS=${1:-1}
+ARCH=${ARCH:-aarch64le}
+PORT=${TARGET_SSH_PORT:-2222}
+TRACEPRINTER=${TRACEPRINTER:-$HOME/qnx800/target/qnx/$ARCH/usr/bin/traceprinter}
+DEMO=control_loop,logger,planner,gripper_srv,safety_srv
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+ipcmap() { PYTHONPATH="$REPO/src" python3 -m ipcmap "$@"; }
+fail() { echo "smoke-target: FAIL: $*" >&2; exit 1; }
+
+[ -x "$REPO/demo/build/$ARCH/control_loop" ] || fail "Demo Workload not built for $ARCH"
+[ -f "$TRACEPRINTER" ] || fail "no traceprinter at $TRACEPRINTER"
+
+if ! "$REPO/tools/target-ssh" true 2>/dev/null; then
+    "$REPO/tools/run-target"
+    for _ in $(seq 1 60); do
+        "$REPO/tools/target-ssh" true 2>/dev/null && break
+        sleep 2
+    done
+    "$REPO/tools/target-ssh" true || fail "the Target did not come up"
+fi
+
+"$REPO/tools/target-ssh" 'mkdir -p /data/demo'
+scp -q -P "$PORT" -i "$REPO/target-vm/id_target" -o IdentitiesOnly=yes \
+    -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+    "$REPO"/demo/build/"$ARCH"/control_loop "$REPO"/demo/build/"$ARCH"/logger \
+    "$REPO"/demo/build/"$ARCH"/planner "$REPO"/demo/build/"$ARCH"/gripper_srv \
+    "$REPO"/demo/build/"$ARCH"/safety_srv "$REPO"/demo/run_demo.sh root@127.0.0.1:/data/demo/
+
+expect() { # mode, wanted exit status, text the summary must contain
+    mode=$1 want=$2 text=$3
+    ipcmap capture root@127.0.0.1 -p "$PORT" -i "$REPO/target-vm/id_target" \
+        --no-host-key-check --seconds 4 --push-traceprinter "$TRACEPRINTER" \
+        --run "cd /data/demo && ./run_demo.sh $mode 2" -o "$WORK/$mode.txt" \
+        > "$WORK/$mode.capture" || fail "$mode: capture failed"
+    status=0
+    ipcmap analyze "$WORK/$mode.txt" --only "$DEMO" -o "$WORK/$mode.html" \
+        > "$WORK/$mode.summary" || status=$?
+    [ "$status" -eq "$want" ] || fail "$mode: exit status $status, wanted $want"
+    grep -q "$text" "$WORK/$mode.summary" || fail "$mode: summary lacks '$text'"
+    missed=$(sed -n 's/.* \([0-9]*\) missed the .*/\1/p' "$WORK/$mode.capture")
+    happened=$(sed -n 's/.*Happened: \([0-9]*\) of.*/\1/p' "$WORK/$mode.summary")
+    echo "  $mode: ok (workload missed ${missed:-?} deadlines, ipcmap found ${happened:-0} inverted)"
+}
+
+round=1
+while [ "$round" -le "$ROUNDS" ]; do
+    echo "round $round of $ROUNDS"
+    expect inversion 1 '\[Inversion\] control_loop / T2 sampler'
+    expect inherit 0 'Findings: none'
+    expect cycle 1 '\[Blocked Cycle\]'
+    round=$((round + 1))
+done
+
+left=$("$REPO/tools/target-ssh" 'ls /dev/shmem /tmp 2>/dev/null | grep -c "^ipcmap-" || true')
+[ "$left" = 0 ] || fail "$left ipcmap files left on the Target"
+echo "smoke-target: all checks passed"
