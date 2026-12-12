@@ -4,36 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from ipcmap.activity import (
-    DEAD,
-    READY,
-    REPLY_BLOCKED,
-    RUNNING,
-    SEND_BLOCKED,
-    Activity,
-)
-from ipcmap.model import (
-    STATE_ENDED,
-    STATE_OTHER,
-    STATE_READY,
-    STATE_RECEIVE_BLOCKED,
-    STATE_REPLY_BLOCKED,
-    STATE_RUNNING,
-    STATE_SEND_BLOCKED,
-    Segment,
-    ThreadRef,
-    Timeline,
-    TimelineRow,
-)
-
-_STATES = {
-    RUNNING: STATE_RUNNING,
-    READY: STATE_READY,
-    SEND_BLOCKED: STATE_SEND_BLOCKED,
-    REPLY_BLOCKED: STATE_REPLY_BLOCKED,
-    "THRECEIVE": STATE_RECEIVE_BLOCKED,
-    DEAD: STATE_ENDED,
-}
+from ipcmap.activity import Activity
+from ipcmap.model import Segment, ThreadRef, Timeline, TimelineRow
 
 
 def build_timeline(
@@ -65,7 +37,7 @@ def _segments(activity: Activity, thread: ThreadRef, start: int, end: int) -> tu
         until = following.time if following is not None else activity.end
         if until <= start or change.time >= end:
             continue
-        state = _STATES.get(change.state, STATE_OTHER)
+        state = change.state
         begin_us = activity.since_start(max(change.time, start))
         end_us = activity.since_start(min(until, end))
         if segments and segments[-1].state == state:

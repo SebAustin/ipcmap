@@ -1,6 +1,6 @@
 """What happened in a Trace, read off its events in one pass.
 
-This is the layer between the raw events and the Map: it pairs each send
+This is the layer between the kernel events and the Map: it pairs each send
 with its receive and its reply into an Exchange, and keeps every thread's
 history of states and priorities.
 """
@@ -11,21 +11,28 @@ import dataclasses
 from collections.abc import Collection
 from dataclasses import dataclass
 
-from ipcmap.model import ThreadRef, thread_title
-from ipcmap.trace import Event, Trace
+from ipcmap.events import (
+    ChannelCreated,
+    KernelEvent,
+    MessageReceived,
+    MessageReplied,
+    MessageSent,
+    ProcessCreated,
+    ProcessNamed,
+    ThreadNamed,
+    ThreadState,
+)
+from ipcmap.model import (
+    STATE_ENDED,
+    STATE_REPLY_BLOCKED,
+    STATE_RUNNING,
+    STATE_SEND_BLOCKED,
+    ThreadRef,
+    thread_title,
+)
+from ipcmap.trace import Trace
 
-RUNNING = "THRUNNING"
-READY = "THREADY"
-SEND_BLOCKED = "THSEND"
-REPLY_BLOCKED = "THREPLY"
-DEAD = "THDEAD"
-
-_CLIENT_BLOCKED = frozenset({SEND_BLOCKED, REPLY_BLOCKED})
-_THREAD_ENDED = frozenset({DEAD, "THDESTROY"})
-_REPLIES = frozenset({"REPLY_MESSAGE", "MSG_ERROR"})
-_CHANNEL_CREATE = "CHANNEL_CREATE"
-# _NTO_CHF_FIXED_PRIORITY: the channel flag that turns Inheritance off.
-_FIXED_PRIORITY_FLAG = 0x0001
+_CLIENT_BLOCKED = frozenset({STATE_SEND_BLOCKED, STATE_REPLY_BLOCKED})
 _MICROSECONDS = 1_000_000
 UNKNOWN_PROCESS = "unknown"
 
@@ -109,11 +116,10 @@ def read_activity(trace: Trace) -> Activity:
     reader = _Reader()
     for event in trace.events:
         reader.note(event)
-    end = trace.events[-1].time
     return Activity(
         trace_name=trace.name,
-        start=trace.events[0].time,
-        end=end,
+        start=trace.start,
+        end=trace.end,
         cycles_per_second=trace.cycles_per_second,
         is_complete=trace.is_complete,
         exchanges=tuple(sorted(reader.all_exchanges(), key=lambda x: x.sent)),
@@ -146,15 +152,28 @@ class _Reader:
         self._names: dict[int, str] = {}
         self._parents: dict[int, int] = {}
 
-    def note(self, event: Event) -> None:
-        if event.cls == "THREAD":
-            self._note_thread(event)
-        elif event.cls == "COMM":
-            self._note_message(event)
-        elif event.cls == "PROCESS":
-            self._note_process(event)
-        elif event.cls == "KER_CALL" and event.name.startswith(_CHANNEL_CREATE):
-            self._note_channel(event)
+    def note(self, event: KernelEvent) -> None:
+        match event:
+            case ThreadState():
+                self._note_thread(event)
+            case MessageSent():
+                self._note_send(event)
+            case MessageReceived():
+                self._note_receive(event)
+            case MessageReplied():
+                exchange = self._open.pop(event.client, None)
+                if exchange is not None:
+                    self._closed.append(dataclasses.replace(exchange, replied=event.time))
+            case ProcessNamed():
+                self._names[event.pid] = event.name
+            case ProcessCreated():
+                self._parents[event.pid] = event.parent_pid
+            case ThreadNamed():
+                self.thread_names[event.thread] = event.name
+            case ChannelCreated():
+                creator = self._running.get(event.cpu)
+                if creator is not None and event.inheritance_off:
+                    self.inheritance_off.add(creator.pid)
 
     def all_exchanges(self) -> list[Exchange]:
         return self._closed + list(self._open.values())
@@ -172,70 +191,34 @@ class _Reader:
                 names.setdefault(pid, self._names[ancestor])
         return names
 
-    def _note_process(self, event: Event) -> None:
-        fields = event.fields
-        if event.name == "PROCCREATE_NAME":
-            self._names[int(fields["pid"])] = fields["name"].rsplit("/", 1)[-1]
-        elif event.name == "PROCCREATE":
-            self._parents[int(fields["pid"])] = int(fields["ppid"])
-        elif event.name == "PROCTHREAD_NAME":
-            ref = ThreadRef(int(fields["pid"]), int(fields["tid"]))
-            self.thread_names[ref] = fields.get("name", "")
-
-    def _note_channel(self, event: Event) -> None:
-        creator = self._running.get(event.cpu)
-        flags = event.fields.get("flags", "0")
-        if creator is not None and int(flags, 16) & _FIXED_PRIORITY_FLAG:
-            self.inheritance_off.add(creator.pid)
-
-    def _note_thread(self, event: Event) -> None:
-        fields = event.fields
-        if "pid" not in fields or "tid" not in fields:
-            return
-        ref = ThreadRef(int(fields["pid"]), int(fields["tid"]))
-        priority = int(fields["priority"]) if "priority" in fields else None
-
-        if event.name in _THREAD_ENDED:
-            self._record(ref, StateChange(event.time, DEAD, priority))
+    def _note_thread(self, event: ThreadState) -> None:
+        ref = event.thread
+        self._record(ref, StateChange(event.time, event.state, event.priority))
+        if event.state == STATE_ENDED:
             self._end_client(ref, event.time)
-            return
-        if priority is None:
-            return  # THCREATE and the like: not a state the thread is in
-        self._record(ref, StateChange(event.time, event.name, priority))
-        if event.name == RUNNING:
+        elif event.state == STATE_RUNNING:
             self._running[event.cpu] = ref
-        elif event.name in _CLIENT_BLOCKED and event.cpu in self._unclaimed:
+        elif event.state in _CLIENT_BLOCKED and event.cpu in self._unclaimed:
             # Early in a Trace, before this CPU's running thread is known,
             # a send is recognised by its Client blocking right after it.
-            self._claim(event.cpu, ref, priority)
+            self._claim(event.cpu, ref, event.priority)
 
     def _record(self, ref: ThreadRef, change: StateChange) -> None:
         history = self.states.setdefault(ref, [])
-        if history and history[-1].state == DEAD and change.state == DEAD:
+        if history and history[-1].state == STATE_ENDED and change.state == STATE_ENDED:
             return
         history.append(change)
 
-    def _note_message(self, event: Event) -> None:
-        fields = event.fields
-        if event.name == "SND_MESSAGE":
-            self._unclaimed[event.cpu] = _Send(
-                event.time, int(fields["pid"]), fields.get("rcvid", "")
-            )
-            # The Client is whichever thread is running on this CPU. If that
-            # is not known yet, the send waits for a thread to block on it.
-            if event.cpu in self._running:
-                self._claim(event.cpu, self._running[event.cpu], None)
-        elif event.name == "REC_MESSAGE":
-            self._note_receive(event)
-        elif event.name in _REPLIES and "pid" in fields and "tid" in fields:
-            client = ThreadRef(int(fields["pid"]), int(fields["tid"]))
-            exchange = self._open.pop(client, None)
-            if exchange is not None:
-                self._closed.append(dataclasses.replace(exchange, replied=event.time))
+    def _note_send(self, event: MessageSent) -> None:
+        self._unclaimed[event.cpu] = _Send(event.time, event.server_pid, event.rcvid)
+        # The Client is whichever thread is running on this CPU. If that
+        # is not known yet, the send waits for a thread to block on it.
+        if event.cpu in self._running:
+            self._claim(event.cpu, self._running[event.cpu], None)
 
-    def _note_receive(self, event: Event) -> None:
-        server_pid = int(event.fields["pid"])
-        rcvid = event.fields.get("rcvid", "")
+    def _note_receive(self, event: MessageReceived) -> None:
+        server_pid = event.server_pid
+        rcvid = event.rcvid
         receiver = self._running.get(event.cpu)
         if receiver is not None and receiver.pid == server_pid:
             self.receivers.add(receiver)

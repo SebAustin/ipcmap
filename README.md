@@ -128,11 +128,12 @@ Everything `ipcmap` does depends on QNX-specific interfaces. These are the place
 | QNX interface | Where | What for |
 |---|---|---|
 | `tracelogger -w`, `traceprinter` | [`src/ipcmap/capture.py`](src/ipcmap/capture.py), `_Session.record` and `fetch_text` | Records the instrumented kernel's events on the target and converts them to text. |
-| `traceprinter` text format | [`src/ipcmap/trace.py`](src/ipcmap/trace.py), `parse_trace` | Parses events, the clock rate from `TRACE_CYCLES_PER_SEC`, and buffer sequence numbers to detect dropped events. |
-| `COMM` events `SND_MESSAGE`, `REC_MESSAGE`, `REPLY_MESSAGE`, `MSG_ERROR` | [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `_Reader._note_message` | Pairs each send with its receive and reply. |
-| `THREAD` events `THRUNNING`, `THREADY`, `THSEND`, `THREPLY`, `THRECEIVE`, with priority | [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `_Reader._note_thread` | Each thread's history of states and priorities. |
-| `PROCESS` events `PROCCREATE_NAME`, `PROCTHREAD_NAME` | [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `_Reader._note_process` | Names of processes and threads. |
-| `KER_CALL` `CHANNEL_CREATE` flags, `_NTO_CHF_FIXED_PRIORITY` | [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `_Reader._note_channel` | Detects a channel created with priority inheritance off. |
+| `traceprinter` text format | [`src/ipcmap/trace.py`](src/ipcmap/trace.py), `parse_trace` | Reads the lines, the clock rate from `TRACE_CYCLES_PER_SEC`, and buffer sequence numbers to detect dropped events. |
+| `traceprinter` event and field names | [`src/ipcmap/events.py`](src/ipcmap/events.py), `decode` | The one place that knows how traceprinter spells the events below. An event it uses but cannot read is reported as an error (exit status 2). |
+| `COMM` events `SND_MESSAGE`, `REC_MESSAGE`, `REPLY_MESSAGE`, `MSG_ERROR` | [`src/ipcmap/events.py`](src/ipcmap/events.py) decodes them; [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `read_activity` | Pairs each send with its receive and reply. |
+| `THREAD` events `THRUNNING`, `THREADY`, `THSEND`, `THREPLY`, `THRECEIVE`, with priority | [`src/ipcmap/events.py`](src/ipcmap/events.py) decodes them; [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `read_activity` | Each thread's history of states and priorities. |
+| `PROCESS` events `PROCCREATE_NAME`, `PROCCREATE`, `PROCTHREAD_NAME` | [`src/ipcmap/events.py`](src/ipcmap/events.py) decodes them; [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `read_activity` | Names of processes and threads. |
+| `KER_CALL` `CHANNEL_CREATE` flags, `_NTO_CHF_FIXED_PRIORITY` | [`src/ipcmap/events.py`](src/ipcmap/events.py), `ChannelCreated`; [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `read_activity` | Detects a channel created with priority inheritance off. |
 | Priority inheritance over message passing | [`src/ipcmap/inversion.py`](src/ipcmap/inversion.py), `find_inversions` | Finds server threads left at low priority while serving a high-priority client. |
 | Send-blocked and reply-blocked states | [`src/ipcmap/cycle.py`](src/ipcmap/cycle.py), `find_rings` | Finds rings of threads waiting on each other. |
 | `ChannelCreate`, `ConnectAttach`, `MsgSend`, `MsgReceive`, `MsgReply`, `ThreadCtl(_NTO_TCTL_RUNMASK)` | [`demo/`](demo/), all five programs | The Demo Workload, native QNX C built with `qcc`. |

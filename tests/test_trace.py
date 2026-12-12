@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from ipcmap.events import MessageSent, ProcessNamed, ThreadState
+from ipcmap.model import STATE_RUNNING
 from ipcmap.trace import TraceError, parse_trace, read_trace
 
 import fixtures
@@ -12,31 +14,31 @@ class ReadRealTraceTest(unittest.TestCase):
     def test_reads_the_clock_rate_from_the_header(self):
         self.assertEqual(fixtures.trace(fixtures.INVERSION).cycles_per_second, 62_500_000)
 
-    def test_events_are_in_the_order_recorded(self):
+    def test_decodes_the_kernel_events_it_uses(self):
         events = fixtures.trace(fixtures.INVERSION).events
 
-        self.assertGreater(len(events), 50_000)
-        self.assertEqual(events[0].cls, "CONTROL")
+        self.assertGreater(len(events), 10_000)
+        self.assertTrue(any(isinstance(e, MessageSent) for e in events))
+
+    def test_spans_every_event_including_the_ones_it_does_not_use(self):
+        trace = fixtures.trace(fixtures.INVERSION)
+
+        self.assertLessEqual(trace.start, trace.events[0].time)
+        self.assertGreaterEqual(trace.end, trace.events[-1].time)
 
     def test_fields_on_following_lines_belong_to_their_event(self):
         events = fixtures.trace(fixtures.INVERSION).events
 
-        named = [
-            e
-            for e in events
-            if e.name == "PROCCREATE_NAME" and e.fields["name"].endswith("control_loop")
-        ]
+        named = [e for e in events if isinstance(e, ProcessNamed) and e.name == "control_loop"]
 
         self.assertEqual(len(named), 1)
-        self.assertIn("pid", named[0].fields)
-        self.assertIn("ppid", named[0].fields)
 
     def test_thread_state_events_carry_priority(self):
         events = fixtures.trace(fixtures.INVERSION).events
 
-        running = next(e for e in events if e.name == "THRUNNING")
+        running = next(e for e in events if isinstance(e, ThreadState) and e.state == STATE_RUNNING)
 
-        self.assertTrue(running.fields["priority"].isdigit())
+        self.assertIsInstance(running.priority, int)
 
     def test_a_whole_trace_is_complete(self):
         self.assertTrue(fixtures.trace(fixtures.INVERSION).is_complete)
@@ -82,6 +84,23 @@ class DamagedTraceTest(unittest.TestCase):
 
         with self.assertRaisesRegex(TraceError, "no events"):
             parse_trace(header.splitlines(keepends=True), "header-only")
+
+    def test_an_event_with_an_unreadable_number_is_a_trace_error(self):
+        bad = self.text.replace(" priority:10 ", " priority:high ", 1)
+        self.assertNotEqual(bad, self.text)
+
+        with self.assertRaisesRegex(TraceError, "priority"):
+            parse_trace(bad.splitlines(keepends=True), "bad-number")
+
+    def test_a_send_that_does_not_name_its_server_is_a_trace_error(self):
+        lines = self.text.splitlines(keepends=True)
+        at = next(i for i, line in enumerate(lines) if ":SND_MESSAGE" in line)
+        lines[at] = lines[at][: lines[at].index(":SND_MESSAGE") + len(":SND_MESSAGE")] + "\n"
+        while lines[at + 1][:1].isspace():
+            del lines[at + 1]
+
+        with self.assertRaisesRegex(TraceError, "SND_MESSAGE"):
+            parse_trace(lines, "no-server")
 
     def test_a_missing_file_is_reported_as_a_trace_error(self):
         with self.assertRaisesRegex(TraceError, "cannot read"):

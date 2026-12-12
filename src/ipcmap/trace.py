@@ -13,6 +13,8 @@ The format, taken from Traces recorded on a QNX 8.0 Target:
 
 An event is one line starting with its timestamp. Its fields are either on
 that line or on the indented lines that follow it.
+
+What each event means is decoded in ipcmap.events.
 """
 
 from __future__ import annotations
@@ -22,6 +24,8 @@ import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from ipcmap.events import EventError, KernelEvent, decode
 
 _EVENT = re.compile(r"^t:0x([0-9a-f]+) CPU:(\d+) (\S+)\s*:(\S+)\s*(.*)$")
 _INLINE_FIELD = re.compile(r"(\S+?):(\S+)")
@@ -38,9 +42,10 @@ class TraceError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
-class Event:
+class _Line:
+    """One event as traceprinter wrote it, before it is decoded."""
+
     time: int
-    """Timestamp in clock cycles."""
     cpu: int
     cls: str
     name: str
@@ -51,7 +56,12 @@ class Event:
 class Trace:
     name: str
     cycles_per_second: int
-    events: tuple[Event, ...]
+    start: int
+    """Timestamp of the first event recorded, in clock cycles."""
+    end: int
+    """Timestamp of the last event recorded."""
+    events: tuple[KernelEvent, ...]
+    """The events ipcmap uses, in the order recorded."""
     is_complete: bool
 
 
@@ -82,6 +92,11 @@ def _trace_name(path: Path) -> str:
 
 
 def parse_trace(lines: Iterable[str], name: str) -> Trace:
+    """Read a Trace from lines of traceprinter text.
+
+    Raises TraceError for anything that cannot be read as a Trace, including
+    an event ipcmap uses that is not written the way traceprinter writes it.
+    """
     reader = _LineReader(lines)
     first = next((line for line in reader if line.strip()), None)
     if first is None:
@@ -90,16 +105,16 @@ def parse_trace(lines: Iterable[str], name: str) -> Trace:
         raise TraceError(f"{name} is not traceprinter output: it should start with '{_FIRST_LINE}'")
 
     cycles_per_second = 0
-    events: list[Event] = []
+    events: list[_Line] = []
     last_sequence: dict[int, int] = {}
     has_gap = False
-    current: Event | None = None
+    current: _Line | None = None
 
     for line in reader:
         match = _EVENT.match(line)
         if match is not None:
             time, cpu, cls, event_name, rest = match.groups()
-            current = Event(
+            current = _Line(
                 int(time, 16), int(cpu), cls, event_name, dict(_INLINE_FIELD.findall(rest))
             )
             events.append(current)
@@ -122,9 +137,24 @@ def parse_trace(lines: Iterable[str], name: str) -> Trace:
     return Trace(
         name=name,
         cycles_per_second=cycles_per_second,
-        events=tuple(events),
+        start=events[0].time,
+        end=events[-1].time,
+        events=tuple(_decoded(events, name)),
         is_complete=not (reader.was_cut_short or has_gap),
     )
+
+
+def _decoded(lines: Iterable[_Line], name: str) -> Iterator[KernelEvent]:
+    for line in lines:
+        try:
+            event = decode(line.time, line.cpu, line.cls, line.name, line.fields)
+        except EventError as error:
+            raise TraceError(
+                f"{name} has a {line.cls} {line.name} event at t:{line.time:#x} "
+                f"that cannot be read: {error}"
+            ) from error
+        if event is not None:
+            yield event
 
 
 def _clock_rate(line: str, name: str) -> int:

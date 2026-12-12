@@ -155,5 +155,20 @@ class AnalyzeTest(unittest.TestCase):
         self.assertTrue((Path(self.folder.name) / "demo-inherit.report.html").exists())
 
 
+class UnexpectedEventTest(unittest.TestCase):
+    def test_an_event_that_cannot_be_read_exits_two_and_names_the_event(self):
+        with gzip.open(INVERSION, "rt") as handle:
+            text = handle.read()
+        with tempfile.TemporaryDirectory() as folder:
+            trace = Path(folder) / "bad.txt"
+            trace.write_text(text.replace(" priority:10 ", " priority:high ", 1))
+
+            result = run_ipcmap("analyze", str(trace), "-o", str(Path(folder) / "r.html"))
+
+        self.assertEqual(result.returncode, EXIT_UNREADABLE)
+        self.assertIn("priority", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,8 +13,8 @@ from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
-from ipcmap.activity import READY, RUNNING, Activity, Exchange
-from ipcmap.model import ThreadRef
+from ipcmap.activity import Activity, Exchange
+from ipcmap.model import STATE_READY, STATE_RUNNING, ThreadRef
 
 # An Exchange counts only if it was inverted for at least this long, so that
 # a middle-priority thread finishing a few instructions is not reported.
@@ -102,7 +102,7 @@ def _all_runs(activity: Activity) -> list[_Run]:
     runs = []
     for thread, history in activity.states.items():
         for change, following in zip(history, [*history[1:], None], strict=True):
-            if change.state == RUNNING and change.priority is not None:
+            if change.state == STATE_RUNNING and change.priority is not None:
                 end = following.time if following is not None else activity.end
                 runs.append(_Run(change.time, end, thread, change.priority))
     runs.sort(key=lambda run: run.start)
@@ -128,7 +128,7 @@ def _inverted(
     history = activity.states.get(server_thread, ())
     for change, following in zip(history, [*history[1:], None], strict=True):
         until = following.time if following is not None else activity.end
-        if change.state != READY or change.priority is None or change.priority >= high:
+        if change.state != STATE_READY or change.priority is None or change.priority >= high:
             continue
         ready = (max(change.time, exchange.sent), min(until, closed))
         if ready[0] >= ready[1]:
