@@ -1,37 +1,166 @@
 # ipcmap
 
-A host tool for QNX 8.0 that turns a kernel trace into a map of message passing between processes, showing where threads were blocked and why.
+**See who is waiting on whom in a QNX 8.0 system, and why a high-priority thread missed its deadline.**
 
-**Status:** in development. `ipcmap analyze` builds the Map, measures Blocked Time, and reports Inversions and Blocked Cycles from a real Trace. `ipcmap capture` is not done yet.
+`ipcmap` is a host tool for QNX 8.0. It records a kernel trace on a QNX target, then turns it into a single-page report: a map of message passing between processes, how long each client was blocked, and any priority inversion or deadlock it finds, with a timeline that proves it.
 
-## Install
+![An ipcmap report showing a priority inversion found in a trace of a QNX 8.0 target](docs/images/report-inversion.png)
 
-Needs Python 3.10 or newer. No other dependencies.
+*Built for the QNX Global Hackathon, category Developer Tooling & Host Tools.*
+
+## The problem
+
+On QNX, processes talk by synchronous message passing: a client sends and stays blocked until the server replies. That makes timing predictable, and it also means one slow or low-priority server can hold up a high-priority client. When a control loop misses a deadline, the question is always the same: what was it waiting on, and what was running instead?
+
+QNX can record the answer. Its instrumented kernel logs every send, receive, reply and thread state change. But the result is a flat list: four seconds of a small system is about 290,000 lines. `ipcmap` reads that list and answers the question.
+
+## What it finds
+
+Two kinds of problem, both read directly from the trace:
+
+- **Inversion.** A high-priority thread waited on a lower-priority server thread while a thread of in-between priority ran. `ipcmap` names the three threads, counts how often it happened, and states the cause. When the trace includes the server creating its channel with `_NTO_CHF_FIXED_PRIORITY`, the flag that turns priority inheritance off, the report says so.
+- **Blocked Cycle.** A ring of threads each waiting on the next: a deadlock. `ipcmap` names every thread in the ring, what each is waiting for, and which other threads are stuck behind it.
+
+Each finding comes with a timeline of the threads involved, so you can check it yourself.
+
+It also always shows:
+
+- **The Map.** Which thread of which process sends to which process, and how many messages.
+- **Blocked Time.** How long each client waited, split into the wait to be received and the wait for the reply.
+
+## Try it in one minute, without QNX
+
+The repository includes three real traces recorded on a QNX 8.0 target. You need Python 3.10 or newer and nothing else.
 
 ```bash
 pip install git+https://github.com/SebAustin/ipcmap.git
-ipcmap --version
+git clone https://github.com/SebAustin/ipcmap.git && cd ipcmap
+ipcmap analyze tests/traces/demo-inversion.txt.gz --only control_loop,logger,planner
 ```
 
-## Use
+```
+ipcmap: demo-inversion (4.0 s recorded)
+  3 processes, 2 edges, 104 messages
+  Showing only edges between: control_loop, logger, planner
+  Findings: 1
+    [Inversion] control_loop / T2 sampler (priority 40) waited on logger / T1 receive (priority 8) while planner / T2 solve (priority 20) ran.
+        Happened: 34 of 70 messages
+        Time inverted: 968.4 ms in total
+        Worst case: 30.6 ms
+        Cause: Inheritance is off. This Trace shows logger creating its channel with _NTO_CHF_FIXED_PRIORITY, so its thread stayed at priority 8 while serving a priority 40 Client.
 
-Record a Trace on a QNX 8.0 target and convert it to text there:
+  Busiest edges (of 2)
+                                            msgs  worst wait
+    control_loop / T2 sampler -> logger       70     33.7 ms
+    planner / T2 solve -> logger              34      5.3 ms
 
-```sh
-tracelogger -w -s 4 -f /dev/shmem/t.kev
-traceprinter -f /dev/shmem/t.kev > /dev/shmem/t.txt
+  Report: demo-inversion.report.html
 ```
 
-Copy the text to your machine and analyse it:
+Open `demo-inversion.report.html` in a browser. Or open the reports already generated from those traces:
+
+| Report | What it shows |
+|---|---|
+| [demo-inversion.report.html](docs/examples/demo-inversion.report.html) | The Inversion, with inheritance off |
+| [demo-inherit.report.html](docs/examples/demo-inherit.report.html) | The same workload with inheritance on: no findings |
+| [demo-cycle.report.html](docs/examples/demo-cycle.report.html) | The Blocked Cycle |
+| [demo-inversion-whole-system.report.html](docs/examples/demo-inversion-whole-system.report.html) | The same trace without `--only`: all 22 processes on the target |
+
+## Use it on your own target
 
 ```bash
-ipcmap analyze t.txt
-ipcmap analyze t.txt --only control_loop,logger,planner
+ipcmap capture root@192.168.1.50 --seconds 5
+ipcmap analyze trace-20261212-071300.txt
 ```
 
-This prints a summary and writes `t.report.html`, a single file you can open in any browser. `--only` limits the Map to the Edges between the programs you name. The exit status is 0 with no Findings, 1 with Findings, and 2 if the Trace cannot be read.
+`capture` connects over SSH, records with `tracelogger` in wide mode, converts the result to text with `traceprinter` on the target, copies the text back, and removes its files from the target.
 
-Three real Traces are in `tests/traces/` to try it on. They were recorded from the [Demo Workload](demo/README.md) on a QNX 8.0 target built as described in [docs/target-setup.md](docs/target-setup.md).
+| Option | What it does |
+|---|---|
+| `--seconds N` | How long to record. Default 5. |
+| `--run 'COMMAND'` | Run a command on the target while recording. |
+| `--push-traceprinter FILE` | Copy a `traceprinter` binary to the target for this capture. The default QNX image has `tracelogger` but not `traceprinter`; it ships in the SDP under `target/qnx/<arch>/usr/bin/`. |
+| `-p PORT`, `-i KEY` | SSH port and private key. |
+| `--no-host-key-check` | Skip host key verification, for throwaway local targets. |
+
+`analyze` takes the trace text, plain or gzip-compressed.
+
+| Option | What it does |
+|---|---|
+| `-o FILE` | Where to write the report. Default `<trace name>.report.html`. |
+| `--only a,b,c` | Keep only the edges between the named programs. A real trace includes every process on the target; this cuts it down to the ones you care about. |
+
+**Exit status:** 0 with no findings, 1 with at least one finding, 2 if the trace cannot be read or the target cannot be reached. That makes `ipcmap analyze` usable as a gate in an automated test run.
+
+## Build and run the demo on QNX 8.0
+
+The [Demo Workload](demo/README.md) is a small robot arm controller written in C for QNX 8.0. It deliberately produces an Inversion and a Blocked Cycle, so there is something to find.
+
+| | |
+|---|---|
+| **QNX version** | QNX SDP 8.0. The target reports `QNX 8.0.0`, kernel 2.8.0. |
+| **Target** | QEMU, `virt-7.2` machine, `cortex-a57`, 2 CPUs, architecture `aarch64le`, built with `mkqnximage`. |
+| **Toolchain** | `qcc` 12.2.0 from the QNX SDP Host Tools (Linux 64-bit). |
+| **Host used** | macOS on Apple Silicon. The toolchain runs in a `linux/amd64` container, because QNX SDP 8.0 does not support macOS or ARM hosts. |
+
+You need your own QNX SDP 8.0 licence, free for non-commercial use through [QNX Everywhere](https://www.qnx.com/getqnx). **This repository contains no QNX software.**
+
+The full steps, with every package needed, are in [docs/target-setup.md](docs/target-setup.md). In short:
+
+```bash
+tools/qnx make -C demo ARCH=aarch64le        # build the Demo Workload with qcc
+tools/run-target                             # boot the QEMU target
+scp -P 2222 -i target-vm/id_target demo/build/aarch64le/* demo/run_demo.sh root@127.0.0.1:/data/demo/
+
+ipcmap capture root@127.0.0.1 -p 2222 -i target-vm/id_target --no-host-key-check \
+    --seconds 4 --run 'cd /data/demo && ./run_demo.sh inversion 2' \
+    --push-traceprinter ~/qnx800/target/qnx/aarch64le/usr/bin/traceprinter \
+    -o inversion.txt
+ipcmap analyze inversion.txt --only control_loop,logger,planner
+```
+
+`run_demo.sh` has three modes: `inversion` (inheritance off), `inherit` (inheritance on, for comparison) and `cycle`.
+
+## How ipcmap uses QNX
+
+Everything `ipcmap` does depends on QNX-specific interfaces. These are the places to look:
+
+| QNX interface | Where | What for |
+|---|---|---|
+| `tracelogger -w`, `traceprinter` | [`src/ipcmap/capture.py`](src/ipcmap/capture.py), `_Session.record` and `fetch_text` | Records the instrumented kernel's events on the target and converts them to text. |
+| `traceprinter` text format | [`src/ipcmap/trace.py`](src/ipcmap/trace.py), `parse_trace` | Parses events, the clock rate from `TRACE_CYCLES_PER_SEC`, and buffer sequence numbers to detect dropped events. |
+| `COMM` events `SND_MESSAGE`, `REC_MESSAGE`, `REPLY_MESSAGE`, `MSG_ERROR` | [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `_Reader._note_message` | Pairs each send with its receive and reply. |
+| `THREAD` events `THRUNNING`, `THREADY`, `THSEND`, `THREPLY`, `THRECEIVE`, with priority | [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `_Reader._note_thread` | Each thread's history of states and priorities. |
+| `PROCESS` events `PROCCREATE_NAME`, `PROCTHREAD_NAME` | [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `_Reader._note_process` | Names of processes and threads. |
+| `KER_CALL` `CHANNEL_CREATE` flags, `_NTO_CHF_FIXED_PRIORITY` | [`src/ipcmap/activity.py`](src/ipcmap/activity.py), `_Reader._note_channel` | Detects a channel created with priority inheritance off. |
+| Priority inheritance over message passing | [`src/ipcmap/inversion.py`](src/ipcmap/inversion.py), `find_inversions` | Finds server threads left at low priority while serving a high-priority client. |
+| Send-blocked and reply-blocked states | [`src/ipcmap/cycle.py`](src/ipcmap/cycle.py), `find_rings` | Finds rings of threads waiting on each other. |
+| `ChannelCreate`, `ConnectAttach`, `MsgSend`, `MsgReceive`, `MsgReply`, `ThreadCtl(_NTO_TCTL_RUNMASK)` | [`demo/`](demo/), all five programs | The Demo Workload, native QNX C built with `qcc`. |
+| `mkqnximage`, `qcc`, `qnxsdp-env.sh` | [`tools/qnx`](tools/qnx), [`tools/run-target`](tools/run-target), [docs/target-setup.md](docs/target-setup.md) | Building for and booting the target. |
+
+The traces in [`tests/traces/`](tests/traces/) were recorded on that target. Their headers show it: `TRACE_SYSNAME:: QNX`, `TRACE_SYS_RELEASE:: 8.0.0`, `TRACE_MACHINE:: QEMU_virt`.
+
+## How we know the numbers are right
+
+The Demo Workload measures itself on the target and prints the result. `ipcmap` never sees that output; it only reads the trace. The two agree:
+
+| Measure, inheritance off | Printed by the target | Found by `ipcmap` in the trace |
+|---|---|---|
+| Messages from the sampler to the logger | 70 | 70 |
+| Messages that took longer than the 5 ms deadline | 34 | 34 |
+| Messages with an Inversion | not measured | 34 |
+| Longest wait | 33,774 µs | 33,711 µs |
+
+With inheritance on, the target printed 0 missed deadlines and `ipcmap` reports no findings. These checks are part of the test suite.
+
+## Limits
+
+- **Timings come from an emulated target.** QEMU ran in pure emulation here, so durations are not what real hardware would give. Who waited on whom, and in what order, is unaffected. Nothing here measures QNX itself.
+- **Inversions are detected through message passing only.** A high-priority thread held up by a mutex or semaphore is not reported.
+- **A stretch of inversion shorter than 0.5 ms is ignored**, to keep trivial preemptions out of the report.
+- **The full map of a whole system is crowded.** Use `--only`.
+- **Analysis is after the fact.** There is no live view.
+- **Tested on one target configuration**, the one described above, with Python 3.11 and 3.14.
 
 ## Develop
 
@@ -39,7 +168,8 @@ Three real Traces are in `tests/traces/` to try it on. They were recorded from t
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
+The tests run against the real traces. The vocabulary used in the code and the report is defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## Licence
 
-Apache-2.0. This repository contains no QNX software. QNX SDP 8.0 is available free for non-commercial use through QNX Everywhere.
+Apache-2.0. See [LICENSE](LICENSE).

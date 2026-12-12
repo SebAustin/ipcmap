@@ -59,28 +59,37 @@ The console goes to `target-vm/output/qemu.out`; wait for `Startup complete`. SS
 
 ## 5. Run the Demo Workload and record a Trace
 
+Copy the programs to the Target once:
+
 ```bash
+ssh -p 2222 -i target-vm/id_target root@127.0.0.1 'mkdir -p /data/demo'
 scp -P 2222 -i target-vm/id_target demo/build/aarch64le/* demo/run_demo.sh root@127.0.0.1:/data/demo/
-scp -P 2222 -i target-vm/id_target ~/qnx800/target/qnx/aarch64le/usr/bin/traceprinter root@127.0.0.1:/data/demo/
-ssh -p 2222 -i target-vm/id_target root@127.0.0.1
 ```
 
-On the Target:
+Then record a Trace while the Demo Workload runs, and analyse it:
+
+```bash
+ipcmap capture root@127.0.0.1 -p 2222 -i target-vm/id_target --no-host-key-check \
+    --seconds 4 --run 'cd /data/demo && ./run_demo.sh inversion 2' \
+    --push-traceprinter ~/qnx800/target/qnx/aarch64le/usr/bin/traceprinter \
+    -o inversion.txt
+ipcmap analyze inversion.txt --only control_loop,logger,planner
+```
+
+`ipcmap capture` does this on the Target, which you can also do by hand:
 
 ```sh
-cd /data/demo
 tracelogger -w -s 4 -f /dev/shmem/t.kev &
 sleep 1
-./run_demo.sh inversion 2
-sleep 3
-./traceprinter -f /dev/shmem/t.kev > /dev/shmem/t.txt
+cd /data/demo && ./run_demo.sh inversion 2
+wait
+traceprinter -f /dev/shmem/t.kev > /dev/shmem/t.txt
 ```
-
-Copy `/dev/shmem/t.txt` back to the host. That text is what `ipcmap analyze` reads.
 
 ## What we learned
 
-- **`tracelogger` is in the default image; `traceprinter` is not.** It ships in the SDP for the Target and for Linux hosts, so it has to be copied to the Target or run on the host.
+- **`tracelogger` is in the default image; `traceprinter` is not.** It ships in the SDP for the Target and for Linux hosts, so it has to be copied to the Target or run on the host. `ipcmap capture --push-traceprinter` copies it for one capture.
+- **Programs cannot be run from `/dev/shmem`**, so the copied `traceprinter` goes in `/tmp`.
 - **The kernel in the image is the instrumented one** (`procnto-smp-instr`), so tracing works with no rebuild.
 - **Wide mode (`-w`) is needed.** With it, every thread state event carries the thread's priority and scheduling policy.
 - **Who a thread is blocked on comes from the communication events**, which name the Server's process, matched to the Client by the thread running on that CPU.

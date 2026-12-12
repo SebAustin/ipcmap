@@ -268,10 +268,10 @@ button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* Edge table */
 .table-frame { overflow-x: auto; border: 1px solid var(--rule); background: var(--panel); }
-table { width: 100%; border-collapse: collapse; font: 13px var(--font-mono); }
-th, td { text-align: left; padding: var(--space-2) var(--space-3); white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; font: 12px var(--font-mono); }
+th, td { text-align: left; padding: var(--space-2) 10px; white-space: nowrap; }
 th {
-  font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+  font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--muted); border-bottom: 1px solid var(--ink);
 }
 td { border-bottom: 1px solid var(--grid); }

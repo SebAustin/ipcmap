@@ -50,12 +50,25 @@ class UsageTest(unittest.TestCase):
         self.assertIn("capture", result.stdout)
 
 
-class CaptureNotImplementedYetTest(unittest.TestCase):
-    def test_capture_says_it_is_not_implemented_and_exits_non_zero(self):
+class CaptureCommandTest(unittest.TestCase):
+    def test_capture_needs_a_target(self):
         result = run_ipcmap("capture")
 
         self.assertEqual(result.returncode, EXIT_UNREADABLE)
-        self.assertIn("capture is not implemented yet", result.stderr)
+        self.assertIn("target", result.stderr)
+
+    def test_an_unreachable_target_exits_two_with_a_message(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "trace.txt"
+
+            # Port 1 on this machine: nothing listens there.
+            result = run_ipcmap(
+                "capture", "127.0.0.1", "--port", "1", "--seconds", "1", "-o", str(output)
+            )
+
+            self.assertEqual(result.returncode, EXIT_UNREADABLE)
+            self.assertIn("cannot reach 127.0.0.1", result.stderr)
+            self.assertFalse(output.exists())
 
 
 class AnalyzeTest(unittest.TestCase):
