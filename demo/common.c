@@ -15,6 +15,7 @@
 #define NS_PER_MS 1000000L
 #define NS_PER_US 1000L
 #define US_PER_S 1000000ULL
+#define SPINS_PER_CLOCK_READ 20000
 
 int demo_set_priority(int priority)
 {
@@ -53,9 +54,13 @@ void demo_burn_ms(unsigned milliseconds)
 {
     uint64_t end = clock_us(CLOCK_THREAD_CPUTIME_ID) + (uint64_t)milliseconds * 1000;
     volatile unsigned long spin = 0;
-    while (clock_us(CLOCK_THREAD_CPUTIME_ID) < end) {
-        spin++;
-    }
+    do {
+        /* Reading the clock is a kernel call. Doing it on every pass would
+         * fill a Trace with nothing else, so spin between readings. */
+        for (unsigned i = 0; i < SPINS_PER_CLOCK_READ; i++) {
+            spin++;
+        }
+    } while (clock_us(CLOCK_THREAD_CPUTIME_ID) < end);
 }
 
 void demo_sleep_ms(unsigned milliseconds)

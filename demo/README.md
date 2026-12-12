@@ -2,7 +2,17 @@
 
 A small robot arm controller for QNX 8.0 that deliberately produces an Inversion and a Blocked Cycle, so `ipcmap` has something to find.
 
-> **Not yet built.** This source was written before a QNX toolchain was available. It has not been compiled or run on a Target.
+Built with `qcc` 12.2.0 and run on QNX 8.0.0 in an ARM QEMU Target. See [docs/target-setup.md](../docs/target-setup.md) for how.
+
+What it prints on that Target:
+
+| Mode | Result |
+|---|---|
+| `inversion` (Inheritance off) | `control_loop: 70 cycles, 34 missed the 5000 us deadline, worst 33774 us` |
+| `inherit` (Inheritance on) | `control_loop: 134 cycles, 0 missed the 5000 us deadline, worst 2408 us` |
+| `cycle` | `safety_srv: asking gripper_srv for its position`, after which the two Servers never answer each other |
+
+These numbers come from an emulated Target and describe these programs, not QNX.
 
 | Program | Priority | Role |
 |---|---|---|
@@ -21,8 +31,7 @@ A small robot arm controller for QNX 8.0 that deliberately produces an Inversion
 ## Build
 
 ```bash
-source ~/qnx800/qnxsdp-env.sh
-make
+tools/qnx make -C demo ARCH=aarch64le
 ```
 
 ## Run on the Target, as root

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Runs a command with the QNX SDP 8.0 toolchain, inside a Linux container.
+#
+#   tools/qnx make -C demo
+#   tools/qnx qcc -Vgcc_ntox86_64 hello.c -o hello
+#
+# Needs Docker and an SDP 8.0 installation with the Linux host tools.
+# Set QNX_SDP_DIR if the SDP is not in ~/qnx800, and QNX_LICENSE_DIR if your
+# activated licence is not in ~/.qnx/license. The licence folder must be writable: the toolchain takes a lock file in it.
+set -eu
+
+SDP=${QNX_SDP_DIR:-$HOME/qnx800}
+LICENSE=${QNX_LICENSE_DIR:-$HOME/.qnx/license}
+IMAGE=ipcmap-qnx-build
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+
+if [ ! -f "$SDP/qnxsdp-env.sh" ]; then
+    echo "tools/qnx: no QNX SDP 8.0 with Linux host tools found at $SDP" >&2
+    exit 2
+fi
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    docker build --platform linux/amd64 -t "$IMAGE" "$REPO/tools/qnx-build" >&2
+fi
+
+exec docker run --rm --platform linux/amd64 \
+    -v "$SDP:/qnx800" \
+    -v "$LICENSE:/root/.qnx/license" \
+    -v "$REPO:/work" \
+    -w "/work" \
+    "$IMAGE" "$@"

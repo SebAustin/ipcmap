@@ -24,3 +24,6 @@ dist/
 
 # Demo Workload build output
 demo/build/
+
+# QEMU Target build: contains QNX software, never committed
+target-vm/
