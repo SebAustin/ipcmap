@@ -124,3 +124,24 @@ class RealFindingReportTest(unittest.TestCase):
     def test_real_reports_make_no_network_requests(self):
         for report in (self.inversion, self.cycle):
             self.assertIsNone(re.search(r"https?://", report))
+
+
+class PriorityRangeReportTest(unittest.TestCase):
+    def render(self, logger: Thread) -> str:
+        return render_report(
+            Analysis(
+                "t",
+                (Process(1, "client", (Thread(1, "main", 40),)), Process(2, "logger", (logger,))),
+                (Edge(ThreadRef(1, 1), 2, 3),),
+            )
+        )
+
+    def test_a_thread_whose_priority_changed_shows_the_range(self):
+        page = self.render(Thread(1, "receive", 40, (8, 40)))
+
+        self.assertIn("prio 8–40", page)
+
+    def test_a_thread_with_a_steady_priority_shows_just_that(self):
+        page = self.render(Thread(1, "receive", 8))
+
+        self.assertIn(">prio 8<", page)

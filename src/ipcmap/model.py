@@ -37,6 +37,11 @@ class Thread:
     tid: int
     name: str
     priority: int | None = None
+    """The priority the thread held for most of the Trace."""
+    priority_range: tuple[int, int] | None = None
+    """Its lowest and highest priority, if it spent real time at more than
+    one. With Inheritance on, a Server ranges from its own priority up to
+    its Clients'."""
 
 
 @dataclass(frozen=True)

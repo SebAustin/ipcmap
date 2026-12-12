@@ -35,6 +35,9 @@ from ipcmap.trace import Trace
 
 _CLIENT_BLOCKED = frozenset({STATE_SEND_BLOCKED, STATE_REPLY_BLOCKED})
 _MICROSECONDS = 1_000_000
+# A priority a thread held for less than this share of its time is left out
+# of its range: a new thread runs briefly at its creator's priority.
+_BRIEF_SHARE = 0.01
 UNKNOWN_PROCESS = "unknown"
 
 
@@ -110,13 +113,29 @@ class Activity:
 
     def usual_priority(self, thread: ThreadRef) -> int | None:
         """The priority `thread` held for most of the Trace."""
+        spent = self._time_at_each_priority(thread)
+        if not spent:
+            return None
+        return max(spent, key=lambda priority: (spent[priority], priority))
+
+    def priority_range(self, thread: ThreadRef) -> tuple[int, int] | None:
+        """The lowest and highest priority `thread` spent real time at.
+
+        None if it kept to one priority, apart from brief moments.
+        """
+        spent = self._time_at_each_priority(thread)
+        total = sum(spent.values())
+        held = [priority for priority, time in spent.items() if time >= _BRIEF_SHARE * total]
+        if len(held) < 2:
+            return None
+        return min(held), max(held)
+
+    def _time_at_each_priority(self, thread: ThreadRef) -> Counter[int]:
         spent: Counter[int] = Counter()
         for span in self.spans(thread):
             if span.priority is not None:
                 spent[span.priority] += span.end - span.start
-        if not spent:
-            return None
-        return max(spent, key=lambda priority: (spent[priority], priority))
+        return spent
 
     def microseconds(self, cycles: int) -> int:
         """A span of clock cycles as microseconds."""

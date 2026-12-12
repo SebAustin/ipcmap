@@ -17,9 +17,17 @@ def thread_label(analysis: Analysis, ref: ThreadRef) -> str:
     process = analysis.process(ref.pid)
     thread = analysis.thread(ref)
     details = f"pid {ref.pid}"
-    if thread.priority is not None:
-        details += f", priority {thread.priority}"
+    if priority_words(thread):
+        details += f", priority {priority_words(thread)}"
     return f"{process.name} / {thread_title(thread)} ({details})"
+
+
+def priority_words(thread: Thread) -> str:
+    """For example: 40, or 8–40 for a thread whose priority changed. Empty if unknown."""
+    if thread.priority_range is not None:
+        low, high = thread.priority_range
+        return f"{low}–{high}"
+    return "" if thread.priority is None else str(thread.priority)
 
 
 def thread_title(thread: Thread) -> str:

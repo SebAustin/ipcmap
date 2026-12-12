@@ -99,7 +99,12 @@ def _processes(activity: Activity, pids: set[int], shown: set[ThreadRef]) -> tup
             pid,
             activity.process_name(pid),
             tuple(
-                Thread(ref.tid, activity.thread_names.get(ref, ""), activity.usual_priority(ref))
+                Thread(
+                    ref.tid,
+                    activity.thread_names.get(ref, ""),
+                    activity.usual_priority(ref),
+                    activity.priority_range(ref),
+                )
                 for ref in sorted(shown, key=lambda r: r.tid)
                 if ref.pid == pid
             ),

@@ -17,6 +17,7 @@ from ipcmap.report.describe import (
     edge_kinds,
     kind_classes,
     kind_words,
+    priority_words,
     thread_kinds,
     thread_label,
     thread_title,
@@ -101,7 +102,7 @@ def _thread(analysis: Analysis, process: Process, box: NodeBox, index: int) -> s
     center = box.thread_center_y(thread.tid)
     kinds = thread_kinds(analysis, ThreadRef(process.pid, thread.tid))
     name = escape(_shorten(thread_title(thread), MAX_THREAD_NAME))
-    priority = "" if thread.priority is None else f"prio {thread.priority}"
+    priority = f"prio {priority_words(thread)}" if priority_words(thread) else ""
     rule = ""
     if index > 0:
         top = center - THREAD_ROW_HEIGHT / 2

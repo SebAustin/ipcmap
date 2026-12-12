@@ -16,7 +16,7 @@ from ipcmap.model import (
     Finding,
     Timeline,
 )
-from ipcmap.report.describe import thread_title
+from ipcmap.report.describe import priority_words, thread_title
 from ipcmap.units import format_duration
 
 WIDTH = 920.0
@@ -94,7 +94,7 @@ def _row(analysis: Analysis, timeline: Timeline, index: int) -> str:
     top = TOP + index * (ROW_HEIGHT + ROW_GAP)
     process = analysis.process(row.thread.pid)
     thread = analysis.thread(row.thread)
-    priority = "" if thread.priority is None else f" · prio {thread.priority}"
+    priority = f" · prio {priority_words(thread)}" if priority_words(thread) else ""
     title = f"{process.name} / {thread_title(thread)}"
     if len(title) > MAX_LABEL:
         title = title[: MAX_LABEL - 1] + "…"
