@@ -92,9 +92,7 @@ class CycleTraceTest(unittest.TestCase):
         )
 
     def test_safety_asked_gripper_exactly_once(self):
-        self.assertEqual(
-            edge_count(self.result, "safety_srv", "receive", "gripper_srv"), 1
-        )
+        self.assertEqual(edge_count(self.result, "safety_srv", "receive", "gripper_srv"), 1)
 
 
 class OnlyFilterTest(unittest.TestCase):

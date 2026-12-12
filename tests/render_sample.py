@@ -6,8 +6,9 @@ Usage: PYTHONPATH=src python3 tests/render_sample.py <output-directory>
 import sys
 from pathlib import Path
 
-import sample_model
 from ipcmap.report import write_report
+
+import sample_model
 
 
 def main() -> int:

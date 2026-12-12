@@ -74,7 +74,5 @@ def _busiest_edges(analysis: Analysis) -> list[str]:
         f"  Busiest edges (of {len(analysis.edges)})",
         f"    {'':<{width}}  {'msgs':>7}  {'worst wait':>10}",
     ]
-    lines.extend(
-        f"    {label:<{width}}  {count:>7}  {worst:>10}" for label, count, worst in rows
-    )
+    lines.extend(f"    {label:<{width}}  {count:>7}  {worst:>10}" for label, count, worst in rows)
     return lines

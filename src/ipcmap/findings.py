@@ -84,7 +84,10 @@ def _inversion_finding(
         edges=(edge,),
         facts=(
             ("Happened", f"{inversion.occurrences} of {per_edge[edge]} messages"),
-            ("Time inverted", f"{format_duration(activity.microseconds(inversion.total))} in total"),
+            (
+                "Time inverted",
+                f"{format_duration(activity.microseconds(inversion.total))} in total",
+            ),
             ("Worst case", format_duration(activity.microseconds(inversion.worst_duration))),
             ("Cause", _inversion_cause(activity, inversion)),
         ),
@@ -134,9 +137,7 @@ def _ring_finding(activity: Activity, ring: Ring) -> Finding:
         *((f"Wait {i + 1}", _wait(activity, m)) for i, m in enumerate(ring.members)),
     ]
     if ring.followers:
-        facts.append(
-            ("Stuck behind it", ", ".join(_label(activity, f) for f in ring.followers))
-        )
+        facts.append(("Stuck behind it", ", ".join(_label(activity, f) for f in ring.followers)))
     shown = (*clients, *ring.followers)
     return Finding(
         kind=FindingKind.BLOCKED_CYCLE,

@@ -1,6 +1,5 @@
 import unittest
 
-import fixtures
 from ipcmap.model import (
     STATE_READY,
     STATE_REPLY_BLOCKED,
@@ -9,13 +8,12 @@ from ipcmap.model import (
     FindingKind,
 )
 
+import fixtures
+
 
 def names(result, finding):
     """The threads of a Finding as (program, thread name) pairs."""
-    return [
-        (result.process(ref.pid).name, result.thread(ref).name)
-        for ref in finding.threads
-    ]
+    return [(result.process(ref.pid).name, result.thread(ref).name) for ref in finding.threads]
 
 
 def facts(finding):
@@ -23,9 +21,7 @@ def facts(finding):
 
 
 def row(result, finding, program):
-    return next(
-        r for r in finding.evidence.rows if result.process(r.thread.pid).name == program
-    )
+    return next(r for r in finding.evidence.rows if result.process(r.thread.pid).name == program)
 
 
 def time_in(segments, state, start, end):
@@ -121,9 +117,7 @@ class InversionFindingTest(unittest.TestCase):
 class NoInversionTest(unittest.TestCase):
     def test_with_inheritance_on_there_are_no_findings(self):
         self.assertEqual(fixtures.analysis(fixtures.INHERIT).findings, ())
-        self.assertEqual(
-            fixtures.analysis(fixtures.INHERIT, fixtures.DEMO_PROCESSES).findings, ()
-        )
+        self.assertEqual(fixtures.analysis(fixtures.INHERIT, fixtures.DEMO_PROCESSES).findings, ())
 
     def test_the_cycle_trace_has_no_inversion(self):
         kinds = {f.kind for f in fixtures.analysis(fixtures.CYCLE).findings}
@@ -155,9 +149,7 @@ class BlockedCycleFindingTest(unittest.TestCase):
         cls.result = fixtures.analysis(fixtures.CYCLE)
 
     def test_the_cycle_trace_has_exactly_one_blocked_cycle(self):
-        self.assertEqual(
-            [f.kind for f in self.result.findings], [FindingKind.BLOCKED_CYCLE]
-        )
+        self.assertEqual([f.kind for f in self.result.findings], [FindingKind.BLOCKED_CYCLE])
 
     def test_the_ring_is_the_two_servers_and_not_the_client_stuck_behind_them(self):
         (finding,) = self.result.findings
@@ -175,8 +167,7 @@ class BlockedCycleFindingTest(unittest.TestCase):
             [
                 "gripper_srv / T1 receive sent to safety_srv, which received "
                 "the message and never replied",
-                "safety_srv / T1 receive sent to gripper_srv, which never "
-                "received the message",
+                "safety_srv / T1 receive sent to gripper_srv, which never received the message",
             ],
         )
 
@@ -199,9 +190,7 @@ class BlockedCycleFindingTest(unittest.TestCase):
         safety = row(self.result, finding, "safety_srv").segments
 
         self.assertEqual(time_in(gripper, STATE_REPLY_BLOCKED, start, end), end - start)
-        self.assertGreater(
-            time_in(safety, STATE_SEND_BLOCKED, start, end), 0.95 * (end - start)
-        )
+        self.assertGreater(time_in(safety, STATE_SEND_BLOCKED, start, end), 0.95 * (end - start))
 
 
 class NoBlockedCycleTest(unittest.TestCase):

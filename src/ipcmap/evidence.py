@@ -58,12 +58,10 @@ def build_timeline(
     )
 
 
-def _segments(
-    activity: Activity, thread: ThreadRef, start: int, end: int
-) -> tuple[Segment, ...]:
+def _segments(activity: Activity, thread: ThreadRef, start: int, end: int) -> tuple[Segment, ...]:
     history = activity.states.get(thread, ())
     segments: list[Segment] = []
-    for change, following in zip(history, [*history[1:], None]):
+    for change, following in zip(history, [*history[1:], None], strict=True):
         until = following.time if following is not None else activity.end
         if until <= start or change.time >= end:
             continue

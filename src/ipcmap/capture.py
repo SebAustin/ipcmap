@@ -16,7 +16,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 DEFAULT_SECONDS = 5
 MAX_SECONDS = 600
@@ -31,7 +31,7 @@ TRACE_FIRST_LINE = b"TRACEPRINTER"
 # How long tracelogger gets to start before the command to trace is run.
 SETTLE_SECONDS = 1
 
-Runner = Callable[..., subprocess.CompletedProcess]
+Runner = Callable[..., subprocess.CompletedProcess[Any]]
 
 
 class CaptureError(Exception):
@@ -92,9 +92,7 @@ class _Session:
             "for tool in tracelogger traceprinter; do "
             'path=$(command -v "$tool") && echo "$tool=$path"; done; true'
         )
-        found = dict(
-            line.split("=", 1) for line in result.stdout.splitlines() if "=" in line
-        )
+        found = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
         if "tracelogger" not in found:
             raise CaptureError(
                 "the target has no tracelogger, so it cannot record a trace. "
@@ -127,9 +125,7 @@ class _Session:
         partial = output.with_name(output.name + ".part")
         try:
             with partial.open("wb") as sink:
-                self._remote(
-                    f"{shlex.quote(traceprinter)} -f {shlex.quote(kev)}", stdout=sink
-                )
+                self._remote(f"{shlex.quote(traceprinter)} -f {shlex.quote(kev)}", stdout=sink)
             with partial.open("rb") as written:
                 if not written.read(len(TRACE_FIRST_LINE)) == TRACE_FIRST_LINE:
                     raise CaptureError(
@@ -175,7 +171,7 @@ class _Session:
         stdout: IO[bytes] | None = None,
         timeout: int | None = None,
         show_output: bool = False,
-    ) -> subprocess.CompletedProcess:
+    ) -> subprocess.CompletedProcess[Any]:
         keep_stdout = subprocess.PIPE if stdout is None and not show_output else stdout
         try:
             result = self._run(

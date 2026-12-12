@@ -20,3 +20,23 @@ version = { attr = "ipcmap.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ipcmap"]
+known-local-folder = ["fixtures", "sample_model"]
+
+[tool.ruff.lint.per-file-ignores]
+# The stylesheet and script are long strings, kept one rule per line.
+"src/ipcmap/report/assets.py" = ["E501"]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.10"
+strict = true

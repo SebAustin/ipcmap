@@ -1,0 +1,10 @@
+#!/bin/sh
+# Everything CI checks, in one command. Needs ruff and mypy installed.
+set -eu
+cd "$(dirname "$0")/.."
+ruff check src tests
+ruff format --check src tests
+mypy
+PYTHONPATH=src python3 -m unittest discover -s tests
+tools/build-examples
+git diff --exit-code -- docs/examples

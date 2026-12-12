@@ -126,9 +126,7 @@ class CaptureTest(unittest.TestCase):
 
     def test_port_user_and_identity_are_passed_to_ssh(self):
         key = self.folder / "id_target"
-        capture(
-            self.options(port=2222, user="root", identity=key), run=self.target
-        )
+        capture(self.options(port=2222, user="root", identity=key), run=self.target)
 
         args = self.target.ssh_args[0]
 

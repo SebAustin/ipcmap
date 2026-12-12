@@ -141,22 +141,20 @@ def _back_links(pids: list[int], links: set[Link]) -> set[Link]:
         stack = [(root, iter(successors[root]))]
         while stack:
             pid, remaining = stack[-1]
-            server = next(remaining, None)
-            if server is None:
+            following = next(remaining, None)
+            if following is None:
                 stack.pop()
                 on_path.discard(pid)
                 finished.add(pid)
-            elif server in on_path:
-                back.add((pid, server))
-            elif server not in finished:
-                on_path.add(server)
-                stack.append((server, iter(successors[server])))
+            elif following in on_path:
+                back.add((pid, following))
+            elif following not in finished:
+                on_path.add(following)
+                stack.append((following, iter(successors[following])))
     return back
 
 
-def _order_columns(
-    pids: list[int], links: set[Link], ranks: dict[int, int]
-) -> list[list[int]]:
+def _order_columns(pids: list[int], links: set[Link], ranks: dict[int, int]) -> list[list[int]]:
     """Processes per column, each ordered to sit near what it talks to."""
     columns: list[list[int]] = [[] for _ in range(max(ranks.values()) + 1)]
     for pid in pids:
@@ -198,9 +196,7 @@ def _place_nodes(analysis: Analysis, columns: list[list[int]]) -> tuple[NodeBox,
                 (thread.tid, y + HEADER_HEIGHT + (i + 0.5) * THREAD_ROW_HEIGHT)
                 for i, thread in enumerate(process.threads)
             )
-            nodes.append(
-                NodeBox(pid, x, y, NODE_WIDTH, heights[pid], HEADER_HEIGHT, centers)
-            )
+            nodes.append(NodeBox(pid, x, y, NODE_WIDTH, heights[pid], HEADER_HEIGHT, centers))
             y += heights[pid] + ROW_GAP
     return tuple(nodes)
 
@@ -267,10 +263,7 @@ def _self_loop(node: NodeBox, start_y: float, end_y: float) -> Bezier:
 
 def _path(curve: Bezier) -> str:
     (x0, y0), (x1, y1), (x2, y2), (x3, y3) = curve
-    return (
-        f"M{x0:.1f},{y0:.1f} "
-        f"C{x1:.1f},{y1:.1f} {x2:.1f},{y2:.1f} {x3:.1f},{y3:.1f}"
-    )
+    return f"M{x0:.1f},{y0:.1f} C{x1:.1f},{y1:.1f} {x2:.1f},{y2:.1f} {x3:.1f},{y3:.1f}"
 
 
 def _midpoint(curve: Bezier) -> Point:

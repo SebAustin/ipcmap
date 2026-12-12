@@ -1,10 +1,11 @@
 import unittest
 
-import fixtures
 from ipcmap.activity import read_activity
 from ipcmap.analyze import analyze
 from ipcmap.model import WaitStats
 from ipcmap.trace import parse_trace
+
+import fixtures
 
 # A miniature Trace in traceprinter's format, with a clock of one cycle per
 # microsecond so the arithmetic can be checked by eye. Not a recording.

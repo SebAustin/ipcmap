@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
-
 from datetime import datetime
 from pathlib import Path
+from typing import NoReturn
 
 from ipcmap import __version__
 from ipcmap.analyze import analyze
@@ -21,11 +21,10 @@ EXIT_FINDINGS = 1
 EXIT_UNREADABLE = 2
 
 
-
 class _Parser(argparse.ArgumentParser):
     """An argument parser whose usage errors exit with EXIT_UNREADABLE."""
 
-    def error(self, message: str) -> None:
+    def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
         self.exit(EXIT_UNREADABLE, f"{self.prog}: error: {message}\n")
 
@@ -38,9 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
             "recorded on a QNX 8.0 target."
         ),
     )
-    parser.add_argument(
-        "--version", action="version", version=f"ipcmap {__version__}"
-    )
+    parser.add_argument("--version", action="version", version=f"ipcmap {__version__}")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 
     analyze_parser = commands.add_parser(
@@ -66,9 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     capture_parser = commands.add_parser(
         "capture", help="record a trace on a running target and copy it to the host"
     )
-    capture_parser.add_argument(
-        "target", help="the target to connect to over ssh, as [user@]host"
-    )
+    capture_parser.add_argument("target", help="the target to connect to over ssh, as [user@]host")
     capture_parser.add_argument("-p", "--port", type=int, help="ssh port")
     capture_parser.add_argument("-i", "--identity", type=Path, help="ssh private key")
     capture_parser.add_argument(

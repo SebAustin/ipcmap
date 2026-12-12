@@ -1,9 +1,10 @@
 import itertools
 import unittest
 
-import sample_model
 from ipcmap.layout import layout_map
 from ipcmap.model import Analysis, Edge, Process, Thread, ThreadRef
+
+import sample_model
 
 
 def _box(layout, pid):
@@ -23,9 +24,7 @@ class LayoutTest(unittest.TestCase):
     def test_a_client_is_placed_left_of_its_server(self):
         layout = layout_map(sample_model.without_findings())
 
-        self.assertLess(
-            _box(layout, sample_model.CONTROL).x, _box(layout, sample_model.LOGGER).x
-        )
+        self.assertLess(_box(layout, sample_model.CONTROL).x, _box(layout, sample_model.LOGGER).x)
 
     def test_every_process_is_placed_once(self):
         analysis = sample_model.with_findings()

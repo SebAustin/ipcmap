@@ -108,11 +108,7 @@ def _followers(
     at: int,
 ) -> tuple[ThreadRef, ...]:
     """Threads outside the ring whose wait led into it when it formed."""
-    waiting = {
-        x.client: x
-        for x in exchanges
-        if x.sent <= at and x.closed_at(activity.end) > at
-    }
+    waiting = {x.client: x for x in exchanges if x.sent <= at and x.closed_at(activity.end) > at}
     stuck: list[ThreadRef] = []
     for client in waiting:
         if client in ring:

@@ -1,9 +1,10 @@
 import re
 import unittest
 
-import sample_model
 from ipcmap.model import Analysis, Edge, Process, Thread, ThreadRef
 from ipcmap.report import render_report
+
+import sample_model
 
 
 class ReportTest(unittest.TestCase):

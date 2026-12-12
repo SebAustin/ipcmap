@@ -37,12 +37,9 @@ COUNT_LIFT = 6.0
 def render_map_svg(analysis: Analysis, layout: MapLayout) -> str:
     busiest = max((_weight(e) for e in analysis.edges), default=1)
     edges = "".join(
-        _edge(analysis, route, index, busiest)
-        for index, route in enumerate(layout.routes)
+        _edge(analysis, route, index, busiest) for index, route in enumerate(layout.routes)
     )
-    nodes = "".join(
-        _node(analysis, analysis.process(box.pid), box) for box in layout.nodes
-    )
+    nodes = "".join(_node(analysis, analysis.process(box.pid), box) for box in layout.nodes)
     return (
         f'<svg class="map-svg" width="{layout.width:.0f}" height="{layout.height:.0f}" '
         f'viewBox="0 0 {layout.width:.0f} {layout.height:.0f}" role="group" '
@@ -170,7 +167,7 @@ def _edge(analysis: Analysis, route: EdgeRoute, index: int, busiest: int) -> str
         f'data-send-wait="{escape(wait_words(edge.send_wait))}" '
         f'data-reply-wait="{escape(wait_words(edge.reply_wait))}" '
         f'data-unanswered="{edge.unanswered}">'
-        f'{variant("when-expanded", route.expanded_path, route.expanded_label)}'
-        f'{variant("when-collapsed", route.collapsed_path, route.collapsed_label)}'
+        f"{variant('when-expanded', route.expanded_path, route.expanded_label)}"
+        f"{variant('when-collapsed', route.collapsed_path, route.collapsed_label)}"
         f"</g>"
     )

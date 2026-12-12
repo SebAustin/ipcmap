@@ -1,0 +1,16 @@
+#!/bin/sh
+# Regenerates the example Reports in docs/examples from the Traces in
+# tests/traces. CI runs this and fails if the committed copies differ.
+set -eu
+cd "$(dirname "$0")/.."
+DEMO=control_loop,logger,planner,gripper_srv,safety_srv
+
+report() {
+    # analyze exits 1 when it reports a Finding, which is expected here.
+    PYTHONPATH=src python3 -m ipcmap analyze "$@" >/dev/null || [ $? -eq 1 ]
+}
+
+for mode in inversion inherit cycle; do
+    report "tests/traces/demo-$mode.txt.gz" --only "$DEMO" -o "docs/examples/demo-$mode.report.html"
+done
+report tests/traces/demo-inversion.txt.gz -o docs/examples/demo-inversion-whole-system.report.html

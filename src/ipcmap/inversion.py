@@ -101,7 +101,7 @@ def _all_runs(activity: Activity) -> list[_Run]:
     """Every stretch of every thread running, in order of start."""
     runs = []
     for thread, history in activity.states.items():
-        for change, following in zip(history, [*history[1:], None]):
+        for change, following in zip(history, [*history[1:], None], strict=True):
             if change.state == RUNNING and change.priority is not None:
                 end = following.time if following is not None else activity.end
                 runs.append(_Run(change.time, end, thread, change.priority))
@@ -126,7 +126,7 @@ def _inverted(
     by_culprit: Counter[tuple[ThreadRef, int]] = Counter()
     low = high
     history = activity.states.get(server_thread, ())
-    for change, following in zip(history, [*history[1:], None]):
+    for change, following in zip(history, [*history[1:], None], strict=True):
         until = following.time if following is not None else activity.end
         if change.state != READY or change.priority is None or change.priority >= high:
             continue
@@ -149,9 +149,7 @@ def _inverted(
 
     if not spans:
         return None
-    return _Occurrence(
-        exchange, server_thread, low, _merged(spans), tuple(by_culprit.items())
-    )
+    return _Occurrence(exchange, server_thread, low, _merged(spans), tuple(by_culprit.items()))
 
 
 def _merged(spans: list[Span]) -> tuple[Span, ...]:
@@ -171,8 +169,8 @@ def _summarise(
     worst = max(occurrences, key=lambda o: o.duration)
     by_culprit: Counter[tuple[ThreadRef, int]] = Counter()
     for occurrence in occurrences:
-        for culprit, time in occurrence.time_by_culprit:
-            by_culprit[culprit] += time
+        for key, time in occurrence.time_by_culprit:
+            by_culprit[key] += time
     (culprit, culprit_priority), _ = by_culprit.most_common(1)[0]
     return Inversion(
         client=client,

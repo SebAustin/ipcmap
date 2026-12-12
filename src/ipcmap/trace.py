@@ -87,10 +87,7 @@ def parse_trace(lines: Iterable[str], name: str) -> Trace:
     if first is None:
         raise TraceError(f"{name} is empty")
     if not first.startswith(_FIRST_LINE):
-        raise TraceError(
-            f"{name} is not traceprinter output: it should start with "
-            f"'{_FIRST_LINE}'"
-        )
+        raise TraceError(f"{name} is not traceprinter output: it should start with '{_FIRST_LINE}'")
 
     cycles_per_second = 0
     events: list[Event] = []

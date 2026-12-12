@@ -32,12 +32,12 @@ GRIP_REQUESTS = 10
 DEMO_PROCESSES = ("control_loop", "logger", "planner", "gripper_srv", "safety_srv")
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def trace(path: Path) -> Trace:
     return read_trace(path)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def analysis(path: Path, only: tuple[str, ...] = ()) -> Analysis:
     return analyze(trace(path), only=only)
 

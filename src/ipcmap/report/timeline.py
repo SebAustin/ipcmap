@@ -151,7 +151,6 @@ def _axis(timeline: Timeline, bottom: float) -> str:
 
 def _legend() -> str:
     items = "".join(
-        f'<li><span class="key {state}"></span>{escape(words)}</li>'
-        for state, words in STATE_WORDS
+        f'<li><span class="key {state}"></span>{escape(words)}</li>' for state, words in STATE_WORDS
     )
     return f'<ul class="evidence-legend">{items}</ul>'

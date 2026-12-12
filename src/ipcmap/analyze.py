@@ -46,9 +46,7 @@ def analyze(trace: Trace, only: Collection[str] = ()) -> Analysis:
         | {thread.pid for thread in in_findings}
     )
     shown = (
-        {e.client for e in edges}
-        | {r for r in activity.receivers if r.pid in pids}
-        | in_findings
+        {e.client for e in edges} | {r for r in activity.receivers if r.pid in pids} | in_findings
     )
 
     return Analysis(
@@ -85,9 +83,7 @@ def _edge(activity: Activity, key: EdgeKey, exchanges: list[Exchange]) -> Edge:
                 if x.replied is not None and x.received is not None
             ),
         ),
-        blocked=_stats(
-            activity, (x.replied - x.sent for x in exchanges if x.replied is not None)
-        ),
+        blocked=_stats(activity, (x.replied - x.sent for x in exchanges if x.replied is not None)),
         unanswered=sum(not x.is_answered for x in exchanges),
     )
 
@@ -99,9 +95,7 @@ def _stats(activity: Activity, waits: Iterable[int]) -> WaitStats:
     return WaitStats(len(microseconds), sum(microseconds), max(microseconds))
 
 
-def _processes(
-    activity: Activity, pids: set[int], shown: set[ThreadRef]
-) -> tuple[Process, ...]:
+def _processes(activity: Activity, pids: set[int], shown: set[ThreadRef]) -> tuple[Process, ...]:
     return tuple(
         Process(
             pid,
@@ -120,7 +114,7 @@ def _priority(activity: Activity, ref: ThreadRef) -> int | None:
     """The priority the thread held for most of the Trace."""
     history = activity.states.get(ref, ())
     spent: Counter[int] = Counter()
-    for change, following in zip(history, [*history[1:], None]):
+    for change, following in zip(history, [*history[1:], None], strict=True):
         if change.priority is None:
             continue
         until = following.time if following is not None else activity.end

@@ -53,8 +53,7 @@ def _masthead(analysis: Analysis) -> str:
         ("Findings", finding_count, "has-findings" if finding_count else ""),
     ]
     cells = "".join(
-        f'<div class="{css}"><dt>{name}</dt><dd>{value}</dd></div>'
-        for name, value, css in tally
+        f'<div class="{css}"><dt>{name}</dt><dd>{value}</dd></div>' for name, value, css in tally
     )
     duration = ""
     if analysis.duration_seconds is not None:
@@ -89,13 +88,14 @@ def _findings(analysis: Analysis) -> str:
     else:
         items = "".join(_finding(analysis, finding) for finding in analysis.findings)
         content = f'<ol class="findings">{items}</ol>'
-    return f'<section aria-labelledby="findings-heading"><h2 id="findings-heading">Findings</h2>{content}</section>'
+    return (
+        '<section aria-labelledby="findings-heading">'
+        f'<h2 id="findings-heading">Findings</h2>{content}</section>'
+    )
 
 
 def _finding(analysis: Analysis, finding: Finding) -> str:
-    threads = "".join(
-        f"<li>{escape(thread_label(analysis, ref))}</li>" for ref in finding.threads
-    )
+    threads = "".join(f"<li>{escape(thread_label(analysis, ref))}</li>" for ref in finding.threads)
     facts = "".join(
         f"<dt>{escape(name)}</dt><dd>{escape(value)}</dd>" for name, value in finding.facts
     )
@@ -117,7 +117,8 @@ def _map(analysis: Analysis) -> str:
         '<button type="button" id="expand-all">Expand all</button>'
         '<button type="button" id="collapse-all">Collapse all</button></div>'
         '<div class="map-layout"><div>'
-        f'<div class="map-frame" tabindex="0" role="region" aria-label="Map, scrollable">{svg}</div>'
+        '<div class="map-frame" tabindex="0" role="region" aria-label="Map, scrollable">'
+        f"{svg}</div>"
         '<ul class="legend">'
         '<li><span class="swatch"></span>Edge, labelled with its message count, '
         "thicker with more Blocked Time</li>"
@@ -157,7 +158,8 @@ def _edge_table(analysis: Analysis) -> str:
             f'<td class="number">{duration_or_dash(edge.send_wait, edge.send_wait.worst_us)}</td>'
             f'<td class="number">{duration_or_dash(edge.reply_wait, edge.reply_wait.worst_us)}</td>'
             f'<td class="number">{edge.unanswered or NO_VALUE}</td>'
-            f'<td class="row-kind {kind_classes(kinds)}">{escape(kind_words(kinds)) or NO_VALUE}</td>'
+            f'<td class="row-kind {kind_classes(kinds)}">'
+            f"{escape(kind_words(kinds)) or NO_VALUE}</td>"
             "</tr>"
         )
     body = "".join(rows) or '<tr><td colspan="9">No messages were sent in this Trace.</td></tr>'

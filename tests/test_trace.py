@@ -3,8 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import fixtures
 from ipcmap.trace import TraceError, parse_trace, read_trace
+
+import fixtures
 
 
 class ReadRealTraceTest(unittest.TestCase):
@@ -61,9 +62,7 @@ class DamagedTraceTest(unittest.TestCase):
 
     def test_a_trace_with_a_missing_buffer_is_incomplete(self):
         lines = self.text.splitlines(keepends=True)
-        starts = [
-            i for i, line in enumerate(lines) if ":BUFFER " in line and "CPU:00" in line
-        ]
+        starts = [i for i, line in enumerate(lines) if ":BUFFER " in line and "CPU:00" in line]
         without_one_buffer = lines[: starts[10]] + lines[starts[11] :]
 
         trace = parse_trace(without_one_buffer, "gap")
