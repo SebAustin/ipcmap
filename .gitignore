@@ -27,3 +27,8 @@ demo/build/
 
 # QEMU Target build: contains QNX software, never committed
 target-vm/
+
+# Output of running ipcmap in the repository
+/*.report.html
+/trace-*.txt
+/*.txt
